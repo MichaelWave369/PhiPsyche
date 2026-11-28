@@ -2,6 +2,9 @@
 
 mod workspace;
 mod archive;
+mod convergence;
+use convergence::{Discovery, Request};
+use phipsyche::resonance::LocalEmbed;
 use archive::{ArchiveAction, Store};
 use tauri::Manager;
 use phipsyche::Ollama;
@@ -101,11 +104,32 @@ async fn archive_command(app: tauri::AppHandle, state: State<'_, Runtime>, actio
     }).await.map_err(|e|e.to_string())?
 }
 
+#[tauri::command]
+async fn discover(app: tauri::AppHandle, state: State<'_, Runtime>, request: Request) -> Result<Value,String> {
+    let dir=app.path().app_local_data_dir().map_err(|e|e.to_string())?;
+    let shared=Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        // Serialize with generation and archive commands. No state writes.
+        let guard=shared.try_lock().map_err(|_|"Workspace busy or unavailable".to_owned())?;
+        let backend=LocalEmbed::new(&request.model).map_err(|e|e.to_string())?;
+        match request.scope {
+            Discovery::Journal { ids } => guard.as_ref().ok_or_else(||"No workspace".to_owned())?
+                .compare_journal(&backend,&ids,&request.query,request.threshold).map_err(|e|e.to_string()),
+            Discovery::Sessions { ids } => {
+                let path=dir.join("continuum.sqlite3");
+                if !path.is_file(){return Err("No saved archive".into());}
+                let store=Store::open(&path).map_err(|e|e.to_string())?;
+                convergence::session_compare(&backend,&store,&ids,&request.query,request.threshold).map_err(|e|e.to_string())
+            }
+        }
+    }).await.map_err(|e|e.to_string())?
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(Runtime::default())
         .manage(Active::default())
-        .invoke_handler(tauri::generate_handler![dispatch, stream, cancel, archive_command])
+        .invoke_handler(tauri::generate_handler![dispatch, stream, cancel, archive_command, discover])
         .run(tauri::generate_context!())
         .expect("Dreamscape runtime failed");
 }

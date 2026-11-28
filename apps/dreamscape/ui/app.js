@@ -65,6 +65,7 @@ function showGraph(links) {
 }
 function render(s) {
   state=s;
+  $("res-available").textContent="Staged non-dream line IDs: "+(s.entries.filter(e=>e.mode!=="dream").map(e=>e.line).join(", ")||"none")+". For snapshot IDs, use Continuum Search / refresh.";
   const valid = new Set(s.entries.filter(e=>e.mode!=="dream").map(e=>e.line));
   for(const id of selected) if(!valid.has(id)) selected.delete(id);
   $("history").replaceChildren(...s.history.map(e=>card(e.mode,"You: "+e.input+"\n\nPhiPsyche: "+e.output)));
@@ -184,6 +185,7 @@ function showArchive(data) {
     }),button("Delete",()=>{
       if(confirm("Delete this saved snapshot? Child snapshots remain; active chat and backups are unchanged.")){
         archiveRun({kind:"delete_session",id:entry.id},"Snapshot deleted. Refresh to list.",()=>{
+          clearResonance();
           $("archive-sessions").replaceChildren();$("archive-dreams").replaceChildren();
           if(value("archive-parent")===String(entry.id))$("archive-parent").value="";
         });
@@ -219,7 +221,72 @@ async function run(action,success,detail) {
     status("Error: "+String(e));
   } finally {setBusy(false);}
 }
-function clearViews() {$("archive-sessions").replaceChildren();$("archive-dreams").replaceChildren();$("archive-inspect").replaceChildren();$("archive-parent").value="";$("archive-title").value="";$("archive-query").value="";selected.clear();$("hits").replaceChildren();$("inspection").replaceChildren();$("message").value="";$("seed").value="";$("revision").value="";$("query").value="";$("journal-file").value="";$("lineage-file").value="";}
+function clearResonance(){
+  for(const id of ["res-summary","res-map","res-semantic","res-lexical","res-inspect"])$(id).replaceChildren();
+}
+function sourceLabel(source){
+  return source.kind==="session"?"Snapshot "+source.session_id+" · exchange "+source.exchange:"Journal line "+source.line;
+}
+function renderResonance(data){
+  const c=data.comparison, sources=new Map(data.sources.map(s=>[s.line,s]));
+  $("res-summary").append(card("Compared "+c.scope.length+" inputs","Threshold "+c.threshold+" · rankings are not evidence; no automatic selection."));
+  function inspect(line){
+    const source=sources.get(line);
+    $("res-inspect").replaceChildren(card(sourceLabel(source)+" · unverified user input",source.input));
+  }
+  for(const hit of c.semantic){
+    const source=sources.get(hit.line);
+    const node=card(sourceLabel(source),"Cosine "+hit.cosine.toFixed(4));
+    node.append(button("Inspect input",()=>inspect(hit.line)));
+    $("res-semantic").append(node);
+  }
+  for(const [rank,line] of c.lexical.entries()){
+    const node=card(sourceLabel(sources.get(line)),"Rank "+(rank+1)+" · shared words");
+    node.append(button("Inspect input",()=>inspect(line)));
+    $("res-lexical").append(node);
+  }
+  if(!c.semantic.length)$("res-semantic").append(text("p","No result met the threshold."));
+  if(!c.lexical.length)$("res-lexical").append(text("p","No shared-word matches."));
+  const graph=$("res-map"), ns="http://www.w3.org/2000/svg";
+  const svg=(tag,attrs)=>{
+    const el=document.createElementNS(ns,tag);
+    for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));
+    return el;
+  };
+  const center=svg("circle",{cx:320,cy:180,r:32,class:"res-center"});
+  graph.append(center);
+  const label=svg("text",{x:320,y:185,"text-anchor":"middle"});label.textContent="Query";graph.append(label);
+  c.semantic.forEach((h,i)=>{
+    const angle=i*2*Math.PI/c.semantic.length-Math.PI/2;
+    const x=320+240*Math.cos(angle),y=180+130*Math.sin(angle);
+    const edge=svg("line",{x1:320,y1:180,x2:x,y2:y,class:"res-edge"});
+    graph.insertBefore(edge,center);
+    const g=svg("g",{role:"button",tabindex:0,"aria-label":"Inspect "+sourceLabel(sources.get(h.line))});
+    const title=svg("title",{});title.textContent=sourceLabel(sources.get(h.line))+" · cosine "+h.cosine.toFixed(4);
+    const circle=svg("circle",{cx:x,cy:y,r:25,class:"res-node"});
+    const t=svg("text",{x,y:y+5,"text-anchor":"middle"});t.textContent=String(i+1);
+    g.append(title,circle,t);
+    g.addEventListener("click",()=>{if(!busy)inspect(h.line);});
+    g.addEventListener("keydown",event=>{if(!busy&&(event.key==="Enter"||event.key===" ")){event.preventDefault();inspect(h.line);}});
+    graph.append(g);
+  });
+}
+async function discoverRun(){
+  if(busy||!invoke)return;
+  const kind=value("res-scope"), ids=value("res-ids").trim();
+  const threshold=Number(value("res-threshold"));
+  if(!ids||!value("res-query").trim()||!value("res-threshold").trim()||!Number.isFinite(threshold)||threshold < -1||threshold > 1){
+    status("Enter scope IDs, a query and a threshold from -1 to 1.");return;
+  }
+  if(!confirm("Send the query and user-input text from "+kind+" IDs "+ids+" to your installed local Ollama embedding model?"))return;
+  clearResonance();setBusy(true);status("Comparing selected sources locally…");
+  try{
+    const data=await invoke("discover",{request:{scope:{kind,ids},model:value("res-model"),query:value("res-query"),threshold}});
+    renderResonance(data);status("Comparison complete; no chat or archive changes.");
+  }catch(e){clearResonance();status("Discovery failed: "+String(e));}
+  finally{setBusy(false);}
+}
+function clearViews() {clearResonance();$("res-ids").value="";$("res-query").value="";$("archive-sessions").replaceChildren();$("archive-dreams").replaceChildren();$("archive-inspect").replaceChildren();$("archive-parent").value="";$("archive-title").value="";$("archive-query").value="";selected.clear();$("hits").replaceChildren();$("inspection").replaceChildren();$("message").value="";$("seed").value="";$("revision").value="";$("query").value="";$("journal-file").value="";$("lineage-file").value="";}
 function wire(id,fn){$(id).addEventListener("click",fn);}
 for(const b of document.querySelectorAll("[data-tab]"))b.addEventListener("click",()=>{
   for(const t of document.querySelectorAll("[data-tab]")){const active=t===b;t.setAttribute("aria-selected",String(active));$(t.dataset.tab).hidden=!active;}
@@ -253,6 +320,7 @@ wire("archive-save-dream",()=>{
   }
 });
 wire("save",()=>{if(value("save-path")&&confirm("Export the latest reflection as a new plaintext file?"))run({kind:"save_reflection",path:value("save-path")},"Reflection exported.");});
+wire("res-run",discoverRun);
 wire("find",()=>run({kind:"find",query:value("query")},"Discovery complete; no entries selected automatically.",showHits));
 wire("restore",()=>{if(selected.size&&confirm("Replace active chat with the selected journal lines?"))run({kind:"restore",ids:ids()},"Selected conversation restored.");});
 wire("reframe",()=>run({kind:"reframe",line:number("line-root")},"Lineage opened."));
@@ -268,7 +336,7 @@ async function importFile(input,limit,kind) {
   try {
     if(file.size>limit)throw new Error("File exceeds import limit.");
     const body=new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer());
-    if(kind==="load_journal"){selected.clear();$("inspection").replaceChildren();$("hits").replaceChildren();}
+    if(kind==="load_journal"){clearResonance();selected.clear();$("inspection").replaceChildren();$("hits").replaceChildren();}
     setBusy(false);await run({kind,...(kind==="load_journal"?{name:file.name}:{}),text:body},"File staged; no inference performed.");
   }catch(e){status("Import failed: "+String(e));}finally{setBusy(false);input.value="";}
 }
