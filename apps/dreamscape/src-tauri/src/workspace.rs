@@ -231,6 +231,52 @@ mod tests {
         assert_eq!(w.view()["entries"].as_array().unwrap().len(), 0);
     }
     #[test]
+    fn awakening_lifecycle_persists_only_explicit_completed_records() {
+        use phipsyche::streaming::{Event,RunControl};
+        let path=std::env::temp_dir().join(format!("awakening-{}-{}.sqlite",std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        let mut w=Workspace::new(Mock::default(),"fixture".into());
+        let mut store=Store::open(&path).unwrap();
+        stage(&mut w);
+        let control=RunControl::default();
+        w.apply_stream(Action::Reflect{mode:Mode::Council,input:"freedom".into()},&control,&mut |_|Ok(())).unwrap();
+        assert_eq!(w.view()["last"]["perspectives"].as_array().unwrap().len(),3);
+        assert_eq!(w.view()["history"].as_array().unwrap().len(),1);
+        assert!(store.list("",false).unwrap().is_empty());
+        let cancelled=RunControl::default();
+        assert!(w.apply_stream(Action::Reflect{mode:Mode::Chat,input:"discard me".into()},&cancelled,&mut |e|{
+            if matches!(e,Event::Delta{..}){cancelled.cancel();}
+            Ok(())
+        }).is_err());
+        assert!(w.view()["last"].is_null());
+        assert_eq!(w.view()["history"].as_array().unwrap().len(),1);
+        let saved=w.archive(&mut store,ArchiveAction::SaveSession{title:"Council".into(),parent:None}).unwrap()["detail"]["id"].as_i64().unwrap();
+        w.apply_stream(Action::DreamMemory{ids:"1,2".into(),seed:"moon".into()},&RunControl::default(),&mut |_|Ok(())).unwrap();
+        assert_eq!(w.view()["last"]["sources"].as_array().unwrap().len(),2);
+        assert_eq!(w.view()["history"].as_array().unwrap().len(),1);
+        let dream=w.archive(&mut store,ArchiveAction::SaveDream{title:"Fiction".into()}).unwrap()["detail"]["id"].as_i64().unwrap();
+        w.apply(Action::Reframe{line:1}).unwrap();
+        w.apply(Action::Propose{parent:0,lens:Mode::Depth,question:"why?".into()}).unwrap();
+        w.apply(Action::Reject).unwrap();
+        assert!(w.view()["lineage"]["pending"].is_null());
+        w.apply(Action::Clear).unwrap();
+        drop(store);
+        let mut reopened=Store::open(&path).unwrap();
+        let mut fresh=Workspace::new(Mock::default(),"fixture".into());
+        fresh.archive(&mut reopened,ArchiveAction::OpenSession{id:saved}).unwrap();
+        assert_eq!(fresh.view()["history"][0]["input"],"freedom");
+        assert!(fresh.view()["last"].is_null());
+        let inspected=fresh.archive(&mut reopened,ArchiveAction::InspectDream{id:dream}).unwrap();
+        assert_eq!(inspected["detail"]["exchange"]["mode"],"dream");
+        assert_eq!(fresh.view()["history"].as_array().unwrap().len(),1);
+        fresh.archive(&mut reopened,ArchiveAction::DeleteSession{id:saved}).unwrap();
+        fresh.archive(&mut reopened,ArchiveAction::DeleteDream{id:dream}).unwrap();
+        assert!(reopened.list("",false).unwrap().is_empty());
+        assert!(reopened.list("",true).unwrap().is_empty());
+        drop(reopened);std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn invalid_import_clears_staged_records_and_preserves_chat() {
         let mut w = Workspace::new(Mock::default(), "mock".into());
         stage(&mut w);

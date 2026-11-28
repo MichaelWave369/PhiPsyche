@@ -384,5 +384,35 @@ async function importFile(input,limit,kind) {
 }
 $("journal-file").addEventListener("change",()=>importFile($("journal-file"),8*1024*1024,"load_journal"));
 $("lineage-file").addEventListener("change",()=>importFile($("lineage-file"),2*1024*1024,"load_lineage"));
-if(invoke)run({kind:"view"},"Ready · local inference only; no automatic saving.");
-else{status("Native Tauri runtime unavailable. This static page cannot run inference.");setBusy(false);}
+async function boot(){
+  if(!invoke){status("Native Tauri runtime unavailable. This static page cannot run inference.");setBusy(false);return;}
+  let smoke=false;
+  try{smoke=await invoke("launch_smoke_enabled");}
+  catch(e){status("Native startup check failed: "+String(e));return;}
+  if(!smoke){await run({kind:"view"},"Ready · local inference only; no automatic saving.");return;}
+  let passed=false;
+  try{
+    const reply=await invoke("dispatch",{action:{kind:"view"}});
+    const initial=reply.state||reply;
+    if(!Array.isArray(initial.history)||initial.history.length!==0||
+       !Array.isArray(initial.entries)||initial.entries.length!==0||initial.last!==null||
+       initial.lineage!==null||typeof initial.model!=="string")throw Error("Unexpected initial workspace");
+    render(initial);setBusy(false);
+    const required=["chat","dream","garden","lineage","archive","resonance","diagnostics"];
+    const tabs=[...document.querySelectorAll("[data-tab]")];
+    if(tabs.length!==required.length||!required.every(id=>tabs.some(t=>t.dataset.tab===id)))throw Error("Tab inventory mismatch");
+    for(const id of required){
+      tabs.find(t=>t.dataset.tab===id).click();
+      if(!required.every(other=>$(other).hidden===(other!==id)))throw Error("Tab visibility mismatch: "+id);
+      if(!tabs.every(t=>t.getAttribute("aria-selected")===String(t.dataset.tab===id)))throw Error("Tab selection mismatch");
+    }
+    tabs.find(t=>t.dataset.tab==="chat").click();
+    if($("chat").hidden||!$("active-provider").textContent.includes(initial.model))throw Error("Chat render failed");
+    // Confirm a second real IPC round trip; no model or archive call is made.
+    const cleared=await invoke("dispatch",{action:{kind:"clear"}});
+    if(cleared.state.history.length||cleared.state.entries.length||cleared.state.last!==null)throw Error("Clear failed");
+    passed=true;
+  }catch(e){status("Launch smoke failed: "+String(e));}
+  await invoke("finish_launch_smoke",{passed});
+}
+void boot();

@@ -1,4 +1,4 @@
-# Dreamscape desktop preview (v0.10 · Embodiment)
+# Dreamscape desktop preview (v1.0.0-rc.1 · Awakening)
 
 A bundled Tauri 2 interface for the existing PhiPsyche Rust core, not a published installer. No npm or external frontend server is needed. Install stable Rust, the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS (Windows: MSVC C++ build tools and WebView2; Linux: WebKitGTK 4.1 development libraries), and local Ollama. Then from the repository root:
 
@@ -54,3 +54,9 @@ The synthetic streaming test first checks the advertised model ID and then sends
 6. Close/relaunch; confirm explicitly saved records persist and unsaved chat does not. Report observed failures with OS, provider version and exact build SHA.
 
 CI tests diagnostics parsing, a real loopback HTTP inventory fixture and synthetic mock inference; it does not prove the packaged UI launches, real GGUF inference or hardware acceleration. This remains an unsigned CI preview rather than a public GitHub Release.
+
+## Awakening release candidate
+
+The release-mode Windows job now explicitly enables Tauri's custom protocol and launches a copy of the packaged executable from a separate directory with `--launch-smoke`. The bundled frontend checks a fresh RAM workspace through real IPC, visits all seven tabs and verifies selection/visibility, then clears via IPC. Exit code 42 indicates success; ordinary exit, explicit failure or timeout fails the packaging job. No provider request or archive open occurs during this check. The smoke mode is opt-in; a normal launch does not exit automatically. The uploaded artifact includes a launch receipt only if the check passes.
+
+A desktop adapter lifecycle regression uses synthetic inference and a disposable SQLite file to test completed Council retention, cancellation, selected-memory dream isolation, proposal rejection, explicit save, reopen, and deletion. This is not real model or personal-store validation. The prior manual Windows checklist still applies, including visual appearance, actual local provider generation, CPU/GPU measurements and real operator workflows. This candidate is not a signed installer or a public stable release. Direct GGUF loading, PhiBuddy/PhiOS integrations and production memory interoperability remain deferred.
