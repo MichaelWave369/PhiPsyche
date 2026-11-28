@@ -54,6 +54,7 @@ pub struct Reflection {
 }
 
 pub mod backends;
+pub mod diagnostics;
 pub mod garden;
 pub mod journal;
 pub mod metamorphosis;

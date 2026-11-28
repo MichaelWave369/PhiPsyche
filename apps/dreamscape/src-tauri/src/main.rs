@@ -125,11 +125,23 @@ async fn discover(app: tauri::AppHandle, state: State<'_, Runtime>, request: Req
     }).await.map_err(|e|e.to_string())?
 }
 
+#[tauri::command]
+async fn provider_diagnostics(state: State<'_, Runtime>, provider: Provider, model: Option<String>) -> Result<Value,String> {
+    let shared=Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard=shared.try_lock().map_err(|_|"Workspace busy or unavailable".to_owned())?;
+        match model {
+            None => serde_json::to_value(phipsyche::diagnostics::inventory(provider).map_err(|e|e.to_string())?).map_err(|e|e.to_string()),
+            Some(model) => serde_json::to_value(phipsyche::diagnostics::smoke(provider,&model).map_err(|e|e.to_string())?).map_err(|e|e.to_string())
+        }
+    }).await.map_err(|e|e.to_string())?
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(Runtime::default())
         .manage(Active::default())
-        .invoke_handler(tauri::generate_handler![dispatch, stream, cancel, archive_command, discover])
+        .invoke_handler(tauri::generate_handler![dispatch, stream, cancel, archive_command, discover, provider_diagnostics])
         .run(tauri::generate_context!())
         .expect("Dreamscape runtime failed");
 }
