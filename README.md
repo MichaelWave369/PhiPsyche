@@ -14,6 +14,10 @@ A native Tauri 2 interface now exposes the existing core in four tabs: Conversat
 
 Inspect metadata-only PhiMemory9 R0.4 exports and create explicitly authored, unapproved ENTER plan files using the Rust example. See [bridge contract and limitations](docs/MNEMOSYNE.md). Production integration remains held; no database or model access occurs.
 
+## Resonance semantic discovery preview
+
+Opt-in scoped local embeddings and lexical comparison, with a nine-query authored smoke benchmark. See [Resonance](docs/RESONANCE.md). No automatic memory integration or live quality claims.
+
 ## Run locally
 
 Install stable Rust and Ollama. Start Ollama if it is not running, then:
