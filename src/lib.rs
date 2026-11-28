@@ -56,12 +56,22 @@ pub struct Reflection {
 pub mod garden;
 pub mod journal;
 pub mod metamorphosis;
+pub mod streaming;
 pub use journal::{Journal, MemorySource};
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
 pub trait Inference {
     fn complete(&self, system: &str, input: &str) -> Result<String>;
+    fn complete_stream(&self, system: &str, input: &str, control: &streaming::RunControl,
+        emit: &mut dyn FnMut(&str) -> Result<()>) -> Result<String> {
+        control.check()?;
+        let result = self.complete(system, input)?;
+        control.check()?;
+        emit(&result)?;
+        control.check()?;
+        Ok(result)
+    }
 }
 
 pub struct Ollama {
@@ -85,6 +95,16 @@ impl Ollama {
 }
 
 impl Inference for Ollama {
+    fn complete_stream(&self, system: &str, input: &str, control: &streaming::RunControl,
+        emit: &mut dyn FnMut(&str) -> Result<()>) -> Result<String> {
+        control.check()?;
+        let response = self.client.post("http://127.0.0.1:11434/api/generate")
+            .json(&serde_json::json!({
+                "model": self.model, "system": system, "prompt": input,
+                "stream": true, "options": {"num_predict": 768, "num_ctx": 8192}
+            })).send()?.error_for_status()?;
+        streaming::read_stream(std::io::BufReader::new(response), control, emit)
+    }
     fn complete(&self, system: &str, input: &str) -> Result<String> {
         #[derive(Deserialize)]
         struct Reply { response: String, done: bool }

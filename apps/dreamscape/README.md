@@ -1,4 +1,4 @@
-# Dreamscape desktop preview (v0.5)
+# Dreamscape desktop preview (v0.6 · Lucid Flow)
 
 A bundled Tauri 2 interface for the existing PhiPsyche Rust core, not a published installer. No npm or external frontend server is needed. Install stable Rust, the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS (Windows: MSVC C++ build tools and WebView2; Linux: WebKitGTK 4.1 development libraries), and local Ollama. Then from the repository root:
 
@@ -7,7 +7,7 @@ ollama pull qwen3:4b
 cargo run --manifest-path apps/dreamscape/src-tauri/Cargo.toml
 ```
 
-Start Ollama locally if needed. A model change resets the workspace after confirmation. Inference uses the existing loopback provider; do not select cloud-backed models. The app runs each operation on a blocking worker and serializes workspace commands. There is no streaming or cancellation yet; a Council may take several minutes. No installer, hardware or visual runtime validation is claimed.
+Start Ollama locally if needed. A model change resets the workspace after confirmation. Inference uses the existing loopback provider; do not select cloud-backed models. The app runs each operation on a blocking worker and serializes workspace commands. Chat, Council and both dream modes now stream actual Ollama NDJSON response deltas through a per-run Tauri channel. Council stages are shown individually. Cancel requests are cooperative: the request is acknowledged while a worker is active, but a blocked HTTP read may not return until its existing timeout (up to 180 seconds per provider request). Partial results are discarded; cancellation after the completion gate is too late. Lineage proposals remain non-streaming. A Council may take several minutes. No installer, hardware or visual runtime validation is claimed.
 
 Four tabs expose chat, seed or selected-memory dreams, lexical memory discovery and branching reinterpretation. Imported files are staged in RAM via the file picker. Choose up to three non-dream records before explicit restore or dream actions. The Garden graph shows the strongest lexical edges only; inspect entries and matching words before using them. Lineage proposals require explicit review and acceptance. No automatic memory ingestion, background inference, shell or network plugin is exposed.
 
