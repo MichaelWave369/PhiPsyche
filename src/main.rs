@@ -1,6 +1,14 @@
 use phipsyche::{append_journal, read_bounded_line, safe_display, Journal, Mode, Ollama, Psyche, Result, PRINCIPLE};
+use phipsyche::garden::{Association, Garden};
 use std::io::{self, Write};
 use std::path::Path;
+
+fn show_hits(hits: Vec<Association>) {
+    if hits.is_empty() { println!("No lexical matches; nothing selected."); }
+    for h in hits {
+        println!("Line {} | score {} | {}", h.line, h.score, safe_display(&h.terms.join(", ")));
+    }
+}
 
 fn main() {
     if let Err(error) = run() {
@@ -13,7 +21,7 @@ fn run() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let model = match args.next() {
         Some(flag) if flag == "--help" || flag == "-h" => {
-            println!("Usage: phipsyche [OLLAMA_MODEL]\nCommands: /mode chat|depth|flow|novelty|council, /dream SEED, /save PATH, /load PATH, /memories, /restore IDS, /dream-memory IDS SEED, /clear, /quit");
+            println!("Usage: phipsyche [OLLAMA_MODEL]\nCommands: /mode chat|depth|flow|novelty|council, /dream SEED, /save PATH, /load PATH, /memories, /find QUERY, /related ID, /themes, /garden, /inspect ID, /restore IDS, /dream-memory IDS SEED, /clear, /quit");
             return Ok(());
         }
         Some(model) => model,
@@ -24,7 +32,7 @@ fn run() -> Result<()> {
     let mut mode = Mode::Chat;
     let mut last = None;
     let mut journal: Option<Journal> = None;
-    println!("Φ PhiPsyche 0.2 | {}\n{PRINCIPLE}\nIn-memory chat. /save PATH appends the last reflection to a plaintext journal. /help lists commands.", safe_display(&model));
+    println!("Φ PhiPsyche 0.3 | {}\n{PRINCIPLE}\nIn-memory chat. /save PATH appends the last reflection to a plaintext journal. /help lists commands.", safe_display(&model));
     let stdin = io::stdin();
     let mut reader = stdin.lock();
     loop {
@@ -35,7 +43,7 @@ fn run() -> Result<()> {
         if line.is_empty() { continue; }
         if line == "/quit" { break; }
         if line == "/help" {
-            println!("/mode chat|depth|flow|novelty|council\n/dream SEED (no chat history)\n/save PATH (explicit plaintext export of last result)\n/load PATH (stage local journal, no inference)\n/memories (list staged line IDs)\n/restore 1,2 (replace chat context with selected entries)\n/dream-memory 1,2 SEED (one-shot selected excerpts)\n/clear (clear RAM, staged journal and last result)\n/quit");
+            println!("/mode chat|depth|flow|novelty|council\n/dream SEED (no chat history)\n/save PATH (explicit plaintext export of last result)\n/load PATH (stage local journal, no inference)\n/memories (list staged line IDs)\n/find QUERY (local lexical discovery)\n/related ID (related user inputs)\n/themes (recurring words)\n/garden (strongest lexical links)\n/inspect ID (read exact staged exchange)\n/restore 1,2 (replace chat context with selected entries)\n/dream-memory 1,2 SEED (one-shot selected excerpts)\n/clear (clear RAM, staged journal and last result)\n/quit");
             continue;
         }
         if line == "/clear" { psyche.clear(); last = None; journal = None; println!("Session cleared. Existing exports are unchanged."); continue; }
@@ -58,6 +66,43 @@ fn run() -> Result<()> {
                     println!("{id}: {:?} | {}", r.exchange.mode, safe_display(&preview.replace(['\n', '\r', '\t'], " ")));
                 }
             } else { println!("No journal staged."); }
+            continue;
+        }
+        if line == "/themes" || line == "/garden" || line.starts_with("/find ") || line.starts_with("/related ") || line.starts_with("/inspect ") {
+            let Some(j) = &journal else { println!("No journal staged."); continue; };
+            if let Some(id) = line.strip_prefix("/inspect ") {
+                match id.trim().parse::<usize>().ok().and_then(|id| j.entries().find(|(n, _)| *n == id)) {
+                    Some((n, r)) => println!("Line {n} | {:?} | unverified journal record\nUser: {}\nGenerated: {}", r.exchange.mode, safe_display(&r.exchange.input), safe_display(&r.exchange.output)),
+                    None => println!("Journal line not found."),
+                }
+                continue;
+            }
+            let garden = Garden::new(j);
+            if let Some(query) = line.strip_prefix("/find ") {
+                match garden.discover(query) {
+                    Ok(hits) => show_hits(hits),
+                    Err(e) => eprintln!("Discovery failed: {}", safe_display(&e.to_string())),
+                }
+            } else if let Some(id) = line.strip_prefix("/related ") {
+                match id.trim().parse::<usize>() {
+                    Ok(id) => match garden.related(id) {
+                        Ok(hits) => show_hits(hits),
+                        Err(e) => eprintln!("Discovery failed: {}", safe_display(&e.to_string())),
+                    },
+                    Err(_) => println!("Expected one numeric line ID."),
+                }
+            } else if line == "/themes" {
+                let themes = garden.themes();
+                if themes.is_empty() { println!("No recurring terms."); }
+                for (term, count) in themes { println!("{} | {count} entries", safe_display(&term)); }
+            } else {
+                let links = garden.links();
+                if links.is_empty() { println!("No shared terms between entries."); }
+                for link in links {
+                    println!("{} <-> {} | score {} | {}", link.left, link.right, link.score, safe_display(&link.terms.join(", ")));
+                }
+            }
+            println!("Local lexical suggestions only; no model call or memory selection.");
             continue;
         }
         if let Some(ids) = line.strip_prefix("/restore ") {
