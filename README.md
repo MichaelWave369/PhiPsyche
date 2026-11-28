@@ -10,6 +10,10 @@ A local-first philosophical companion inspired by the approaches of Carl Jung, A
 
 A native Tauri 2 interface now exposes the existing core in seven workspaces: Conversation, Dream Journal, Synaptic Garden, Metamorphosis, Continuum, Resonance and Diagnostics. See [setup and limitations](apps/dreamscape/README.md). Chat, Council and dreams stream locally with explicit cooperative cancellation. Continuum adds explicit local SQLite session snapshots, parent-linked branches, and a separate searchable dream archive. Convergence brings scoped Resonance comparison into the desktop, including explicitly selected Continuum snapshots. Independence adds an optional local llama.cpp conversational backend and a Windows portable CI artifact workflow. Embodiment adds local provider model inventory, explicit selection and synthetic streaming diagnostics. Awakening adds a packaged executable launch/IPC acceptance gate and synthetic memory lifecycle regression. The original CLI remains available. This is an unsigned release candidate, not a validated stable release.
 
+## First Light real-provider acceptance
+
+A pinned CPU-only llama.cpp/GGUF integration test and an explicit local acceptance example exercise live streaming, cancellation, recovery, dream isolation and Council sequencing. See [First Light](docs/FIRST_LIGHT.md). Results remain pending until the new workflow succeeds.
+
 ## Mnemosyne offline bridge preview
 
 Inspect metadata-only PhiMemory9 R0.4 exports and create explicitly authored, unapproved ENTER plan files using the Rust example. See [bridge contract and limitations](docs/MNEMOSYNE.md). Production integration remains held; no database or model access occurs.

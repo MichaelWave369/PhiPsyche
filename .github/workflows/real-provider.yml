@@ -1,0 +1,25 @@
+name: Real provider acceptance
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  llama-cpu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup update stable
+      - run: cargo +stable build --release --example provider_acceptance
+      - name: Real local GGUF inference and recovery
+        run: bash scripts/accept-llama-cpu.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PhiPsyche-real-provider-acceptance
+          path: acceptance-receipts/llama-cpu.json
+          if-no-files-found: error
