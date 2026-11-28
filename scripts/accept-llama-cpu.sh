@@ -30,6 +30,25 @@ for _ in $(seq 1 120); do
 done
 if [[ "$ready" != 1 ]]; then tail -n 80 "$work/server.log"; exit 1; fi
 timeout 900 target/release/examples/provider_acceptance llama_cpp phipsyche-fixture | tee acceptance-receipts/llama-cpu.json
+if [[ "${PHIPSYCHE_DESKTOP_ACCEPTANCE:-0}" == 1 ]]; then
+  cp apps/dreamscape/src-tauri/target/release/phipsyche-desktop "$work/PhiPsyche"
+  mkdir -p "$work/config" "$work/data" "$work/cache"
+  # Test packaged assets from an unrelated working directory. No user app data.
+  set +e
+  (
+    cd "$work"
+    XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data" XDG_CACHE_HOME="$work/cache" \
+      WEBKIT_DISABLE_DMABUF_RENDERER=1 timeout 900 dbus-run-session -- xvfb-run -a ./PhiPsyche --real-provider-smoke
+  )
+  code=$?
+  set -e
+  if [[ "$code" != 42 ]]; then
+    echo "Real-provider desktop acceptance returned $code, expected 42"
+    tail -n 80 "$work/server.log"
+    exit 1
+  fi
+  printf '%s\n' '{"schema":"phipsyche/desktop-provider-acceptance/v1","passed":true,"platform":"Linux Xvfb WebKitGTK","provider":"llama.cpp","model":"phipsyche-fixture","checks":["native_boot","seven_tabs","inventory","provider_reset","chat_channel_and_render","dream_isolation","council_channel_and_render","clear"]}' > acceptance-receipts/desktop-cpu.json
+fi
 python3 - <<'PY'
 import json
 from pathlib import Path

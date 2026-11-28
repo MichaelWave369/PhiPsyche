@@ -1,4 +1,4 @@
-# Dreamscape desktop preview (v1.0.0-rc.1 · Awakening)
+# Dreamscape desktop preview (v1.0.0-rc.2 · Incarnation)
 
 A bundled Tauri 2 interface for the existing PhiPsyche Rust core, not a published installer. No npm or external frontend server is needed. Install stable Rust, the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS (Windows: MSVC C++ build tools and WebView2; Linux: WebKitGTK 4.1 development libraries), and local Ollama. Then from the repository root:
 
@@ -64,3 +64,9 @@ A desktop adapter lifecycle regression uses synthetic inference and a disposable
 ## First Light
 
 See [real-provider acceptance](../../docs/FIRST_LIGHT.md) for the isolated CPU CI fixture and opt-in local test commands. These complement the packaged launch gate; they do not replace manual Windows acceptance.
+
+## Incarnation: real-provider desktop gate
+
+The pinned First Light CPU fixture passed at PR #14 head 890a828cbcf64d712749562b2a681b2817714427 ([CI](https://github.com/MichaelWave369/PhiPsyche/actions/runs/46174145907)). RC2 extends that workflow to compile a packaged Linux executable and launch a copy from a disposable directory under Xvfb and WebKitGTK. The separate opt-in `--real-provider-smoke` flag runs the seven-tab launch check, queries the actual fixture inventory, resets to the fixed llama.cpp alias, and checks Chat, Dream and Council through actual Tauri streaming channels. It compares every accumulated stage/delta to the final backend record, checks rendered text, verifies dream isolation and clears the RAM workspace. Exit code 42 is required. A separate structural receipt is uploaded only after success; no private records or generated text are published.
+
+The normal app does not run this test automatically. The test assumes a separately started, trusted fixed fixture provider; CI provisions and cleans it up. No model weights are packaged. Linux virtual-display runtime acceptance is not Windows real-provider acceptance, physical display validation, live Ollama or GPU testing. The existing Windows launch gate and CPU cancellation/recovery checks remain intact. Stable release is still held pending new CI and real Windows operator acceptance.
