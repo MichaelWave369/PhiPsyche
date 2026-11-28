@@ -47,7 +47,7 @@ if [[ "${PHIPSYCHE_DESKTOP_ACCEPTANCE:-0}" == 1 ]]; then
     tail -n 80 "$work/server.log"
     exit 1
   fi
-  printf '%s\n' '{"schema":"phipsyche/desktop-provider-acceptance/v1","passed":true,"platform":"Linux Xvfb WebKitGTK","provider":"llama.cpp","model":"phipsyche-fixture","checks":["native_boot","eight_tabs","offline_handoff_preview_and_rejection","inventory","provider_reset","chat_channel_and_render","dream_isolation","council_channel_and_render","clear"]}' > acceptance-receipts/desktop-cpu.json
+  printf '%s\n' '{"schema":"phipsyche/desktop-provider-acceptance/v1","passed":true,"platform":"Linux Xvfb WebKitGTK","provider":"llama.cpp","model":"phipsyche-fixture","checks":["native_boot","nine_tabs","offline_handoff_preview_and_rejection","research_ancestry_and_rejection","inventory","provider_reset","chat_channel_and_render","dream_isolation","council_channel_and_render","clear"]}' > acceptance-receipts/desktop-cpu.json
 fi
 python3 - <<'PY'
 import json

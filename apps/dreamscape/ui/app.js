@@ -107,6 +107,7 @@ function setBusy(v) {
   busy=v;
   for(const el of document.querySelectorAll("button,input,select,textarea")) el.disabled=v||!invoke;
   $("cancel").disabled=true;
+  $("log-save").disabled=v||!invoke||!logPacket;
   $("tri-save").disabled=v||!invoke||!triPacket;
   $("tri-plan").disabled=v||!invoke||!triPacket;
   $("tri-plan-save").disabled=v||!invoke||!triPlan;
@@ -383,7 +384,70 @@ function triBindings(){
   });
 }
 
-function clearViews() {clearTrinity();resetDiagnostics();clearResonance();$("res-ids").value="";$("res-query").value="";$("archive-sessions").replaceChildren();$("archive-dreams").replaceChildren();$("archive-inspect").replaceChildren();$("archive-parent").value="";$("archive-title").value="";$("archive-query").value="";selected.clear();$("hits").replaceChildren();$("inspection").replaceChildren();$("message").value="";$("seed").value="";$("revision").value="";$("query").value="";$("journal-file").value="";$("lineage-file").value="";}
+let logPacket=null;
+const logFields=["hypothesis","alternative","prediction","falsifier","method","rationale"];
+function clearLogos(){
+  logPacket=null;$("log-history").replaceChildren();$("log-save").disabled=true;
+  const o=text("option","No dossier");o.value="";$("log-parent").replaceChildren(o);
+  for(const k of logFields)$("log-"+k).value="";
+  for(const id of ["log-description","log-source","log-path","log-file","log-relation"])$(id).value="";
+  $("log-confidence").value="undecided";
+}
+function logosRender(result){
+  logPacket=result.packet;$("log-history").replaceChildren();$("log-parent").replaceChildren();
+  for(const r of result.revisions){
+    const opt=text("option","Revision "+r.id);opt.value=String(r.id);$("log-parent").append(opt);
+    const node=card("Revision "+r.id+" · "+(r.parent===null?"root":"parent "+r.parent)+" · unverified",JSON.stringify(r.draft,null,2));
+    node.append(button("Use as new draft",()=>{
+      for(const k of logFields)$("log-"+k).value=r.draft[k];
+      $("log-confidence").value=r.draft.confidence;
+      $("log-parent").value=String(r.id);
+      // An old observation must not silently become a new observation.
+      $("log-relation").value="";$("log-description").value="";$("log-source").value="";
+    }));$("log-history").append(node);
+  }
+  $("log-parent").value=String(result.revisions.at(-1).id);
+}
+async function logosRun(action,message,cb){
+  if(busy||!invoke)return;
+  setBusy(true);
+  try{const result=await invoke("logos_research",{action});if(cb)cb(result);status(message);}
+  catch(e){status("Research action failed: "+String(e));}
+  finally{setBusy(false);}
+}
+function logosBindings(){
+  wire("log-commit",()=>{
+    const draft=Object.fromEntries(logFields.map(k=>[k,value("log-"+k)]));
+    const relation=value("log-relation");
+    if(!relation&&(value("log-description").trim()||value("log-source").trim())){status("Select an observation relation or clear observation fields.");return;}
+    draft.confidence=value("log-confidence");
+    draft.observation=relation?{relation,description:value("log-description"),source_ref:value("log-source")}:null;
+    if(!confirm("Commit this operator-declared research revision? It is not verified evidence."))return;
+    logosRun(logPacket?{kind:"append",packet:logPacket,parent:Number(value("log-parent")),draft}:{kind:"start",draft},"Revision committed locally in RAM.",r=>{
+      logosRender(r);$("log-relation").value="";$("log-description").value="";$("log-source").value="";
+    });
+  });
+  wire("log-save",()=>{
+    if(!logPacket||!confirm("Export committed revisions only to a new plaintext file? Uncommitted drafts are excluded."))return;
+    logosRun({kind:"save",packet:logPacket,path:value("log-path")},"Research dossier exported; no experiment executed.");
+  });
+  wire("log-clear",()=>{if(confirm("Discard staged research and draft? Exported files remain.")){clearLogos();status("Research cleared.");}});
+  $("log-file").addEventListener("change",async()=>{
+    if(busy||!invoke)return;
+    const f=$("log-file").files[0];if(!f)return;
+    if(f.size>524288){status("Dossier exceeds 512 KiB.");$("log-file").value="";return;}
+    if(!confirm("Replace current staged research with this unverified dossier?")){$("log-file").value="";return;}
+    setBusy(true);
+    try{
+      const packet=new TextDecoder("utf-8",{fatal:true}).decode(await f.arrayBuffer());
+      const r=await invoke("logos_research",{action:{kind:"inspect",packet}});
+      clearLogos();logosRender(r);status("Dossier inspected; no authority granted.");
+    }catch(e){$("log-file").value="";status("Research import failed: "+String(e));}
+    finally{setBusy(false);}
+  });
+}
+
+function clearViews() {clearLogos();clearTrinity();resetDiagnostics();clearResonance();$("res-ids").value="";$("res-query").value="";$("archive-sessions").replaceChildren();$("archive-dreams").replaceChildren();$("archive-inspect").replaceChildren();$("archive-parent").value="";$("archive-title").value="";$("archive-query").value="";selected.clear();$("hits").replaceChildren();$("inspection").replaceChildren();$("message").value="";$("seed").value="";$("revision").value="";$("query").value="";$("journal-file").value="";$("lineage-file").value="";}
 function wire(id,fn){$(id).addEventListener("click",fn);}
 for(const b of document.querySelectorAll("[data-tab]"))b.addEventListener("click",()=>{
   for(const t of document.querySelectorAll("[data-tab]")){const active=t===b;t.setAttribute("aria-selected",String(active));$(t.dataset.tab).hidden=!active;}
@@ -507,6 +571,7 @@ async function realProviderSmoke(){
 }
 
 triBindings();
+logosBindings();
 async function boot(){
   if(!invoke){status("Native Tauri runtime unavailable. This static page cannot run inference.");setBusy(false);return;}
   let smoke=false;
@@ -521,7 +586,7 @@ async function boot(){
        !Array.isArray(initial.entries)||initial.entries.length!==0||initial.last!==null||
        initial.lineage!==null||typeof initial.model!=="string")throw Error("Unexpected initial workspace");
     render(initial);setBusy(false);
-    const required=["chat","dream","garden","lineage","archive","resonance","diagnostics","trinity"];
+    const required=["chat","dream","garden","lineage","archive","resonance","diagnostics","trinity","logos"];
     const tabs=[...document.querySelectorAll("[data-tab]")];
     if(tabs.length!==required.length||!required.every(id=>tabs.some(t=>t.dataset.tab===id)))throw Error("Tab inventory mismatch");
     for(const id of required){
@@ -548,6 +613,16 @@ async function boot(){
     if(!refused)throw Error("Authority-bearing packet accepted");
     clearTrinity();
     if(triPacket||!$("tri-save").disabled||$("tri-buddy").textContent)throw Error("Handoff clear failed");
+    const draft={hypothesis:"Pattern transfers",alternative:"Chance explains pattern",prediction:"Held-out improvement",falsifier:"No advantage over baseline",method:"Seeded held-out comparison",confidence:"undecided",rationale:"No evidence yet",observation:null};
+    const research=await invoke("logos_research",{action:{kind:"start",draft}});
+    const revised=await invoke("logos_research",{action:{kind:"append",packet:research.packet,parent:1,draft:{...draft,observation:{relation:"contradicts",description:"Control matched",source_ref:"fixture:control"}}}});
+    logosRender(revised);setBusy(false);
+    if(revised.revisions.length!==2||revised.revisions[1].parent!==1||!$("log-history").textContent.includes("contradicts")||$("log-save").disabled)throw Error("Research ancestry failed");
+    let researchRefused=false;
+    try{await invoke("logos_research",{action:{kind:"inspect",packet:revised.packet.replace('"authority":"none"','"authority":"approved"')}});}
+    catch(_){researchRefused=true;}
+    if(!researchRefused)throw Error("Research authority accepted");
+    clearLogos();if(logPacket||!$("log-save").disabled)throw Error("Research clear failed");
     if(await invoke("launch_smoke_real_provider"))await realProviderSmoke();
     passed=true;
   }catch(e){console.error("Launch acceptance failed",e);status("Launch smoke failed: "+String(e));}

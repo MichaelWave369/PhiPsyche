@@ -57,6 +57,7 @@ pub mod backends;
 pub mod diagnostics;
 pub mod garden;
 pub mod journal;
+pub mod logos;
 pub mod metamorphosis;
 pub mod mnemosyne;
 pub mod resonance;

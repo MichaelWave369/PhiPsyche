@@ -58,7 +58,7 @@ jobs:
           try {
             if (-not $p.WaitForExit(60000)) { throw "WebView/IPC launch smoke timed out" }
             if ($p.ExitCode -ne 42) { throw "Launch smoke returned $($p.ExitCode), expected 42" }
-            "Packaged executable WebView boot, eight tabs, offline handoff preview/rejection and IPC round trips passed." | Set-Content dist/LAUNCH-SMOKE.txt
+            "Packaged executable WebView boot, nine tabs, offline handoff and research ancestry/rejection and IPC round trips passed." | Set-Content dist/LAUNCH-SMOKE.txt
           } finally {
             if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
           }
