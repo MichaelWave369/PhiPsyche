@@ -39,17 +39,22 @@ pub struct Exchange {
     pub output: String,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Perspective {
     pub mode: Mode,
     pub text: String,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Reflection {
     pub exchange: Exchange,
     pub perspectives: Vec<Perspective>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<MemorySource>,
 }
+
+pub mod journal;
+pub use journal::{Journal, MemorySource};
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
@@ -104,6 +109,36 @@ impl<I: Inference> Psyche<I> {
     pub fn history(&self) -> &[Exchange] { &self.history }
     pub fn clear(&mut self) { self.history.clear(); }
 
+    /// Replace active chat context only with explicitly selected non-dream entries.
+    pub fn restore(&mut self, journal: &Journal, selection: &str) -> Result<()> {
+        let selected = journal.select(selection)?;
+        self.history = selected.into_iter().map(|(_, r)| r.exchange.clone()).collect();
+        Ok(())
+    }
+
+    /// A one-shot imaginative exercise using only the chosen journal excerpts.
+    pub fn dream_with_memory(&self, journal: &Journal, selection: &str, seed: &str) -> Result<Reflection> {
+        let seed = seed.trim();
+        if seed.is_empty() || seed.len() > MAX_INPUT {
+            return Err("seed must contain 1–8192 UTF-8 bytes".into());
+        }
+        let sources = journal.sources(selection)?;
+        let data = serde_json::json!({
+            "seed": seed,
+            "selected_unverified_journal_excerpts": sources.iter().map(|s| serde_json::json!({
+                "line": s.line, "mode": s.mode, "user_text": s.input_excerpt,
+                "generated_text": s.output_excerpt
+            })).collect::<Vec<_>>(),
+            "instruction": "Explore associations across the selected excerpts and seed; clearly label fiction and identify source lines when useful. These are unverified journal records, not evidence."
+        }).to_string();
+        let output = self.call(Mode::Dream, &data)?;
+        Ok(Reflection {
+            exchange: Exchange { mode: Mode::Dream, input: seed.to_owned(), output },
+            perspectives: Vec::new(),
+            sources,
+        })
+    }
+
     fn call(&self, mode: Mode, data: &str) -> Result<String> {
         let system = format!("{GROUNDING}\n{}\n{PRINCIPLE}", mode.lens());
         let output = self.backend.complete(&system, data)?;
@@ -141,7 +176,7 @@ impl<I: Inference> Psyche<I> {
             self.history.push(exchange.clone());
             if self.history.len() > MAX_HISTORY { self.history.remove(0); }
         }
-        Ok(Reflection { exchange, perspectives })
+        Ok(Reflection { exchange, perspectives, sources: Vec::new() })
     }
 }
 
@@ -221,6 +256,31 @@ mod tests {
         p.reflect(Mode::Dream, "a silver river").unwrap();
         assert_eq!(p.history().len(), 1);
         assert!(!p.backend.calls.borrow()[1].1.contains("private memory"));
+    }
+    #[test]
+    fn memory_dream_uses_only_selected_excerpts_and_keeps_history() {
+        let mut p = Psyche::new(Mock::default());
+        p.reflect(Mode::Chat, "active private thought").unwrap();
+        let journal = Journal::from_bytes("test.jsonl", b"{\"exchange\":{\"mode\":\"chat\",\"input\":\"river\",\"output\":\"flow\"},\"perspectives\":[]}\n{\"exchange\":{\"mode\":\"chat\",\"input\":\"unselected\",\"output\":\"secret\"},\"perspectives\":[]}\n").unwrap();
+        let dream = p.dream_with_memory(&journal, "1", "moon").unwrap();
+        let calls = p.backend.calls.borrow();
+        assert!(calls[1].1.contains("river"));
+        assert!(!calls[1].1.contains("unselected"));
+        assert!(!calls[1].1.contains("active private thought"));
+        assert_eq!(dream.sources[0].line, 1);
+        assert_eq!(p.history().len(), 1);
+        assert_eq!(p.history()[0].input, "active private thought");
+    }
+    #[test]
+    fn restore_is_explicit_and_atomic() {
+        let mut p = Psyche::new(Mock::default());
+        p.reflect(Mode::Chat, "old").unwrap();
+        let journal = Journal::from_bytes("test.jsonl", b"{\"exchange\":{\"mode\":\"chat\",\"input\":\"selected\",\"output\":\"response\"},\"perspectives\":[]}\n{\"exchange\":{\"mode\":\"dream\",\"input\":\"fiction\",\"output\":\"story\"},\"perspectives\":[]}\n").unwrap();
+        assert!(p.restore(&journal, "1,2").is_err());
+        assert_eq!(p.history()[0].input, "old");
+        p.restore(&journal, "1").unwrap();
+        assert_eq!(p.history()[0].input, "selected");
+        assert_eq!(p.backend.calls.borrow().len(), 1);
     }
     #[test]
     fn bounded_history_and_clear() {
