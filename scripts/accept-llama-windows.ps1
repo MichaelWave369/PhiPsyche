@@ -51,7 +51,7 @@ try {
         platform = "Windows x64 WebView2"
         provider = "llama.cpp"
         model = "phipsyche-fixture"
-        checks = @("native_boot","nine_tabs","offline_handoff_preview_and_rejection","research_ancestry_and_rejection","inventory","provider_reset","chat_channel_and_render","dream_isolation","council_channel_and_render","clear")
+        checks = @("native_boot","nine_tabs","keyboard_navigation_and_summary","offline_handoff_preview_and_rejection","research_ancestry_and_rejection","inventory","provider_reset","chat_channel_and_render","dream_isolation","council_channel_and_render","clear")
         fixture = [ordered]@{ llama_release = "b10786"; llama_sha256 = $engineHash; model_revision = "03cf8f936993d74442d3fae691621dc5f16c9e9f"; model_sha256 = $modelHash; device = "CPU"; threads = 4; context = 8192 }
         executable_sha256 = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
         source_sha = $env:GITHUB_SHA
