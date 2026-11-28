@@ -1,6 +1,6 @@
 # Φ PhiPsyche
 
-**Operation Synaptic Garden · v0.3**
+**Operation Metamorphosis · v0.4**
 
 A local-first philosophical companion inspired by the approaches of Carl Jung, Alan Watts and Terence McKenna, with an original voice. Not impersonations, independently trained agents, psychotherapy, or a claim of machine consciousness.
 
@@ -35,7 +35,15 @@ Use any compatible locally installed Ollama model by passing its tag. On Windows
 | /inspect 1 | Review the original staged input and generated output |
 | /restore 1,2 | Explicitly replace chat context with selected non-dream records |
 | /dream-memory 1,2 a silver river | One-shot dream from selected excerpts and seed |
-| /clear | Clear chat, staged journal and last result |
+| /reframe 1 | Start a separate lineage from a staged non-dream entry |
+| /revise 0 TEXT | Add an operator interpretation branching from root 0 |
+| /propose 1 depth QUESTION | Generate one pending alternative from revision 1 |
+| /accept / /reject | Explicitly accept or discard a pending model interpretation |
+| /lineage | Inspect root excerpt, accepted branches and pending proposal |
+| /save-lineage lineage.json | Export accepted branches to a new plaintext file |
+| /load-lineage lineage.json | Open an exported lineage, with no model call |
+| /close-lineage | Discard in-memory lineage; saved exports unchanged |
+| /clear | Clear chat, staged journal, lineage and last result |
 | /quit | Exit |
 
 Chat is ephemeral by default. Journals are explicit plaintext exports, not encrypted or automatically reloaded; avoid sensitive data and shared paths. Existing file permissions are not changed. No autonomous tasks, shell execution, model-driven tool actions or automatic memory writes.
@@ -51,6 +59,12 @@ Imports are limited to 8 MiB and 128 records, parsed completely before use. A fa
 After loading a journal, try `/find freedom awareness`, `/related 1`, `/themes`, or `/garden`. Inspect suggested records with `/inspect ID`, then explicitly select IDs using the existing restore or dream-memory commands. Discovery never modifies chat, writes memory, or calls Ollama.
 
 The CPU-only deterministic index uses unique lowercase Unicode alphanumeric tokens of 3–48 characters and a small English stop-word list. Only non-dream user-input fields are indexed; generated outputs, drafts and source excerpts are excluded. Each shared token contributes an integer weight of 1 + floor(N / df), where N is the count of eligible records and df is the number containing the token. Results sort by descending score and ascending line ID; links use ordered pairs and themes count distinct records. Each view returns at most nine results. No matches means no suggestions. This is a lexical baseline, not semantic inference, verified provenance, psychological assessment, or a measure of truth. Imported user-input fields remain unverified data. It does not recognize synonyms or infer latent symbolic meaning.
+
+## Metamorphosis
+
+Reinterpretation is a separate workspace. After loading a journal, use `/reframe 1` to capture the original bounded input and output excerpts, then `/revise 0 My interpretation` or `/propose 0 depth What else could this mean?`. Review the generated text before `/accept` or `/reject`. Branch from any accepted revision, including root 0, using depth, flow or novelty. Original excerpts and accepted ancestors are not overwritten. Only the selected parent excerpt and root excerpts are supplied to the local model; active chat, other branches and file paths are excluded. Accepted model text remains labeled as reviewed model output, not verified knowledge. No lineage content enters ordinary chat or the Garden index.
+
+A lineage has at most 36 revisions, one pending proposal, and 8192 UTF-8 bytes per interpretation. Save to a **new** plaintext JSON file (existing paths are refused); pending proposals are excluded. Explicit reload validates schema version, bounds, sequential IDs and earlier-parent ancestry, but does not authenticate provenance or approval. Exports are editable, not tamper-proof, and interrupted writes can leave incomplete files. Close the workspace before replacing it; unsaved changes are lost on close, clear or exit. No PhiMemory9 migration or automatic memory integration is performed.
 
 ## Architecture
 
@@ -68,8 +82,8 @@ Mock-provider tests cover council routing, failed calls, dream isolation, bounde
 ## Roadmap
 
 1. Awakening: reproducible CLI, provider contract and regression tests.
-2. Dreaming: explicit journal import, selection, restoration and source-labeled dream excerpts implemented; local lexical discovery and pairwise links implemented; semantic retrieval and evaluation of symbolic outputs remain planned.
-3. Independence: direct GGUF backend, native desktop interface and reviewed adapters for PhiBuddy, PhiMemory9 and PhiOS. No existing ecosystem databases are accessed by v0.3.
+2. Dreaming: explicit journal import, selection, restoration and source-labeled dream excerpts implemented; local lexical discovery and pairwise links implemented; branching, explicitly reviewed reinterpretations implemented; semantic retrieval and evaluation of symbolic outputs remain planned.
+3. Independence: direct GGUF backend, native desktop interface and reviewed adapters for PhiBuddy, PhiMemory9 and PhiOS. No existing ecosystem databases are accessed by v0.4.
 
 ## Codex
 

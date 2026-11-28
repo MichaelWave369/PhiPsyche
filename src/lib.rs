@@ -55,6 +55,7 @@ pub struct Reflection {
 
 pub mod garden;
 pub mod journal;
+pub mod metamorphosis;
 pub use journal::{Journal, MemorySource};
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
