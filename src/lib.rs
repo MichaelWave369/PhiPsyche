@@ -131,6 +131,17 @@ impl<I: Inference> Psyche<I> {
     pub fn history(&self) -> &[Exchange] { &self.history }
     pub fn clear(&mut self) { self.history.clear(); }
 
+    /// Explicitly replace the bounded completed context, never include fictional dreams.
+    pub fn restore_context(&mut self, exchanges: Vec<Exchange>) -> Result<()> {
+        if exchanges.is_empty() || exchanges.len() > MAX_HISTORY || exchanges.iter().any(|e|
+            e.mode == Mode::Dream || e.input.trim().is_empty() || e.input.len() > MAX_INPUT ||
+            e.output.trim().is_empty() || e.output.len() > MAX_RESPONSE) {
+            return Err("invalid conversation snapshot".into());
+        }
+        self.history = exchanges;
+        Ok(())
+    }
+
     /// Replace active chat context only with explicitly selected non-dream entries.
     pub fn restore(&mut self, journal: &Journal, selection: &str) -> Result<()> {
         let selected = journal.select(selection)?;

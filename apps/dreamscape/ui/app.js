@@ -113,6 +113,8 @@ function setBusy(v) {
     $("accept").disabled=!state.lineage?.pending;
     $("reject").disabled=!state.lineage?.pending;
     $("save").disabled=!state.last;
+    $("archive-save-session").disabled=!state.history.length;
+    $("archive-save-dream").disabled=state.last?.exchange?.mode!=="dream";
   }
 }
 async function streamRun(action,success) {
@@ -156,6 +158,54 @@ async function streamRun(action,success) {
     activeRun=null;setBusy(false);$("cancel").disabled=true;
   }
 }
+async function archiveRun(action,success,detail) {
+  if(busy||!invoke)return;
+  setBusy(true);status("Working with local archive…");
+  try {
+    const reply=await invoke("archive_command",{action});
+    render(reply.state);
+    if(detail)detail(reply.detail);
+    status(success);
+  }catch(e){status("Archive error: "+String(e));}
+  finally{setBusy(false);}
+}
+function showArchive(data) {
+  $("archive-sessions").replaceChildren();
+  $("archive-dreams").replaceChildren();
+  for(const entry of data.sessions){
+    const node=card("Session "+entry.id+" · "+entry.title,
+      "Model at save: "+entry.model+" · "+entry.created+" UTC"+(entry.parent?" · Parent "+entry.parent:""));
+    node.append(button("Open",()=>{
+      if(confirm("Replace active chat with this saved context? The current model stays selected.")){
+        archiveRun({kind:"open_session",id:entry.id},"Saved context restored.",()=>{
+          $("archive-parent").value=String(entry.id);
+        });
+      }
+    }),button("Delete",()=>{
+      if(confirm("Delete this saved snapshot? Child snapshots remain; active chat and backups are unchanged.")){
+        archiveRun({kind:"delete_session",id:entry.id},"Snapshot deleted. Refresh to list.",()=>{
+          $("archive-sessions").replaceChildren();$("archive-dreams").replaceChildren();
+          if(value("archive-parent")===String(entry.id))$("archive-parent").value="";
+        });
+      }
+    }));
+    $("archive-sessions").append(node);
+  }
+  for(const entry of data.dreams){
+    const node=card("Dream "+entry.id+" · "+entry.title,"Model at save: "+entry.model+" · "+entry.created+" UTC");
+    node.append(button("Inspect fiction",()=>archiveRun({kind:"inspect_dream",id:entry.id},"Archived dream inspected.",d=>showReflection($("archive-inspect"),d))),
+      button("Delete",()=>{
+        if(confirm("Delete this archived dream? Other copies are unchanged.")){
+          archiveRun({kind:"delete_dream",id:entry.id},"Dream deleted. Refresh to list.",()=>{
+            $("archive-dreams").replaceChildren();$("archive-sessions").replaceChildren();$("archive-inspect").replaceChildren();
+          });
+        }
+      }));
+    $("archive-dreams").append(node);
+  }
+  if(!data.sessions.length)$("archive-sessions").append(text("p","No matching sessions."));
+  if(!data.dreams.length)$("archive-dreams").append(text("p","No matching dreams."));
+}
 async function run(action,success,detail) {
   if(busy||!invoke)return;
   setBusy(true);status("Working locally…");
@@ -169,7 +219,7 @@ async function run(action,success,detail) {
     status("Error: "+String(e));
   } finally {setBusy(false);}
 }
-function clearViews() {selected.clear();$("hits").replaceChildren();$("inspection").replaceChildren();$("message").value="";$("seed").value="";$("revision").value="";$("query").value="";$("journal-file").value="";$("lineage-file").value="";}
+function clearViews() {$("archive-sessions").replaceChildren();$("archive-dreams").replaceChildren();$("archive-inspect").replaceChildren();$("archive-parent").value="";$("archive-title").value="";$("archive-query").value="";selected.clear();$("hits").replaceChildren();$("inspection").replaceChildren();$("message").value="";$("seed").value="";$("revision").value="";$("query").value="";$("journal-file").value="";$("lineage-file").value="";}
 function wire(id,fn){$(id).addEventListener("click",fn);}
 for(const b of document.querySelectorAll("[data-tab]"))b.addEventListener("click",()=>{
   for(const t of document.querySelectorAll("[data-tab]")){const active=t===b;t.setAttribute("aria-selected",String(active));$(t.dataset.tab).hidden=!active;}
@@ -187,6 +237,20 @@ wire("cancel",async()=>{
     const accepted=await invoke("cancel",{runId:id});
     if(activeRun===id)status(accepted?"Cancellation requested; waiting for local stream to return…":"Generation already finished or unavailable.");
   }catch(e){if(activeRun===id){status("Cancel failed: "+String(e));$("cancel").disabled=false;}}
+});
+wire("archive-list",()=>archiveRun({kind:"list",query:value("archive-query")},"Archive list refreshed.",showArchive));
+wire("archive-save-session",()=>{
+  const raw=value("archive-parent");
+  const parent=raw?Number(raw):null;
+  if(raw&&(!Number.isSafeInteger(parent)||parent<1)){status("Invalid parent ID.");return;}
+  if(confirm("Save a plaintext local snapshot of the completed chat context?")){
+    archiveRun({kind:"save_session",title:value("archive-title"),parent},"Snapshot saved. Refresh to list.",d=>{$("archive-parent").value=String(d.id);});
+  }
+});
+wire("archive-save-dream",()=>{
+  if(confirm("Archive the latest completed fictional dream and its sources locally?")){
+    archiveRun({kind:"save_dream",title:value("archive-title")},"Dream saved. Refresh to list.");
+  }
 });
 wire("save",()=>{if(value("save-path")&&confirm("Export the latest reflection as a new plaintext file?"))run({kind:"save_reflection",path:value("save-path")},"Reflection exported.");});
 wire("find",()=>run({kind:"find",query:value("query")},"Discovery complete; no entries selected automatically.",showHits));

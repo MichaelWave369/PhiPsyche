@@ -1,6 +1,7 @@
 use phipsyche::{
     garden::Garden, metamorphosis::Lineage, Inference, Journal, Mode, Psyche, Reflection, Result,
 };
+use crate::archive::{ArchiveAction, Store};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{fs::OpenOptions, io::Write, path::Path};
@@ -74,6 +75,23 @@ impl<I: Inference> Workspace<I> {
         };
         self.last = Some(record);
         Ok(json!({"state": self.view(), "detail": null}))
+    }
+
+    pub fn archive(&mut self, store: &mut Store, action: ArchiveAction) -> Result<Value> {
+        let detail = match action {
+            ArchiveAction::List { query } => json!({"sessions":store.list(&query,false)?, "dreams":store.list(&query,true)?}),
+            ArchiveAction::SaveSession { title, parent } => json!({"id":store.save_session(&title,&self.model,parent,self.psyche.history())?}),
+            ArchiveAction::OpenSession { id } => {
+                self.psyche.restore_context(store.open_session(id)?)?;
+                self.last = None;
+                json!({"id":id})
+            }
+            ArchiveAction::SaveDream { title } => json!({"id":store.save_dream(&title,&self.model,self.last.as_ref().ok_or("no completed dream")?)?}),
+            ArchiveAction::InspectDream { id } => serde_json::to_value(store.inspect_dream(id)?)?,
+            ArchiveAction::DeleteSession { id } => { store.delete(id,false)?; Value::Null }
+            ArchiveAction::DeleteDream { id } => { store.delete(id,true)?; Value::Null }
+        };
+        Ok(json!({"state":self.view(),"detail":detail}))
     }
 
     pub fn apply(&mut self, action: Action) -> Result<Value> {
