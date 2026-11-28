@@ -27,3 +27,26 @@ jobs:
         run: cargo +stable check --manifest-path apps/dreamscape/src-tauri/Cargo.toml
       - name: Desktop adapter tests
         run: cargo +stable test --manifest-path apps/dreamscape/src-tauri/Cargo.toml
+
+  windows-preview:
+    needs: desktop
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable
+      - name: Build release executable
+        run: cargo +stable build --release --manifest-path apps/dreamscape/src-tauri/Cargo.toml
+      - name: Assemble portable preview and checksum
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path dist | Out-Null
+          Copy-Item apps/dreamscape/src-tauri/target/release/phipsyche-desktop.exe dist/PhiPsyche.exe
+          Copy-Item apps/dreamscape/README.md dist/README.md
+          Copy-Item LICENSE dist/LICENSE
+          $sha = (Get-FileHash dist/PhiPsyche.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$sha  PhiPsyche.exe" | Set-Content -Encoding ascii dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PhiPsyche-Windows-x64-preview
+          path: dist/
+          if-no-files-found: error

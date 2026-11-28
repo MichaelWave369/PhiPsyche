@@ -7,7 +7,7 @@ use convergence::{Discovery, Request};
 use phipsyche::resonance::LocalEmbed;
 use archive::{ArchiveAction, Store};
 use tauri::Manager;
-use phipsyche::Ollama;
+use phipsyche::backends::{Backend, Provider};
 use serde_json::Value;
 use std::sync::{Arc, Mutex};
 use tauri::{State, ipc::Channel};
@@ -15,7 +15,7 @@ use phipsyche::streaming::{Event, RunControl};
 use serde::Serialize;
 use workspace::{Action, Workspace};
 
-type Runtime = Arc<Mutex<Option<Workspace<Ollama>>>>;
+type Runtime = Arc<Mutex<Option<Workspace<Backend>>>>;
 type Active = Arc<Mutex<Option<(String, Arc<RunControl>)>>>;
 
 #[derive(Clone, Serialize)]
@@ -51,8 +51,8 @@ async fn stream(state: State<'_, Runtime>, active: State<'_, Active>, run_id: St
         let mut guard = shared.try_lock().map_err(|_| "Workspace busy or unavailable".to_owned())?;
         if guard.is_none() {
             let model = "qwen3:4b".to_owned();
-            let backend = Ollama::new(model.clone()).map_err(|e| e.to_string())?;
-            *guard = Some(Workspace::new(backend, model));
+            let backend = Backend::new(Provider::Ollama, &model).map_err(|e| e.to_string())?;
+            *guard = Some(Workspace::new(backend, Backend::label(Provider::Ollama, &model)));
         }
         on_event.send(Notice::Started).map_err(|e| e.to_string())?;
         guard.as_mut().ok_or_else(|| "Workspace unavailable".to_owned())?
@@ -71,15 +71,15 @@ async fn dispatch(state: State<'_, Runtime>, action: Action) -> Result<Value, St
     let shared = Arc::clone(state.inner());
     tauri::async_runtime::spawn_blocking(move || {
         let mut guard = shared.try_lock().map_err(|_| "Workspace busy or unavailable".to_owned())?;
-        if let Action::Reset { model } = &action {
-            let backend = Ollama::new(model.clone()).map_err(|e| e.to_string())?;
-            *guard = Some(Workspace::new(backend, model.clone()));
+        if let Action::Reset { model, provider } = &action {
+            let backend = Backend::new(*provider, model).map_err(|e| e.to_string())?;
+            *guard = Some(Workspace::new(backend, Backend::label(*provider, model)));
             return Ok(guard.as_ref().expect("initialized").view());
         }
         if guard.is_none() {
             let model = "qwen3:4b".to_owned();
-            let backend = Ollama::new(model.clone()).map_err(|e| e.to_string())?;
-            *guard = Some(Workspace::new(backend, model));
+            let backend = Backend::new(Provider::Ollama, &model).map_err(|e| e.to_string())?;
+            *guard = Some(Workspace::new(backend, Backend::label(Provider::Ollama, &model)));
         }
         guard.as_mut().ok_or_else(|| "Workspace unavailable".to_owned())?
             .apply(action).map_err(|e| e.to_string())
@@ -94,8 +94,8 @@ async fn archive_command(app: tauri::AppHandle, state: State<'_, Runtime>, actio
         let mut guard=shared.try_lock().map_err(|_|"Workspace busy or unavailable".to_owned())?;
         if guard.is_none() {
             let model="qwen3:4b".to_owned();
-            let backend=Ollama::new(model.clone()).map_err(|e|e.to_string())?;
-            *guard=Some(Workspace::new(backend,model));
+            let backend=Backend::new(Provider::Ollama, &model).map_err(|e|e.to_string())?;
+            *guard=Some(Workspace::new(backend,Backend::label(Provider::Ollama,&model)));
         }
         std::fs::create_dir_all(&dir).map_err(|e|e.to_string())?;
         let mut store=Store::open(&dir.join("continuum.sqlite3")).map_err(|e|e.to_string())?;

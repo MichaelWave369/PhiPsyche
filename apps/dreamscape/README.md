@@ -1,4 +1,4 @@
-# Dreamscape desktop preview (v0.8 · Convergence)
+# Dreamscape desktop preview (v0.9 · Independence)
 
 A bundled Tauri 2 interface for the existing PhiPsyche Rust core, not a published installer. No npm or external frontend server is needed. Install stable Rust, the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS (Windows: MSVC C++ build tools and WebView2; Linux: WebKitGTK 4.1 development libraries), and local Ollama. Then from the repository root:
 
@@ -26,3 +26,15 @@ The database is `continuum.sqlite3` under Tauri's OS-specific app-local-data dir
 The Resonance tab compares semantic and lexical discovery over either 1–32 explicitly specified staged journal lines or 1–5 explicitly specified saved Continuum snapshot IDs (up to 30 exchanges). The latter includes all user-input fields in those snapshots, including duplicates across branches; it preserves snapshot ID and exchange ordinal for inspection. Invalid or missing IDs fail before embedding. No generated responses, dreams, unrelated records or archive writes are part of the comparison. The query and selected user inputs are sent only to the configured loopback Ollama endpoint after confirmation; verify that its model is genuinely local. Install an embedding model separately, e.g. `ollama pull nomic-embed-text`.
 
 Ranked lists and a query-centered graph show returned results, with click/keyboard inspection of exact source inputs. Graph positions are layout only, not vector geometry. Similarity thresholds are not calibrated probabilities. Results and vectors are ephemeral; clearing the workspace, replacing the journal or deleting a snapshot clears visible comparison results. Semantic requests use the existing 180-second HTTP timeout, not streaming cancellation. This is a desktop integration preview, not an installer or validated real-model benchmark. Native launch and visual runtime checks remain outstanding.
+
+## Independence
+
+The desktop supports two explicit conversational providers: Ollama (127.0.0.1:11434) and a separately installed llama.cpp server (127.0.0.1:8080). No URL override, subprocess launching, remote inference, model downloading or implicit provider fallback is added. Install a trusted llama.cpp build and a compatible instruction/chat GGUF model separately. From PowerShell (example paths):
+
+```powershell
+.\llama-server.exe -m "C:\Models\model.gguf" --host 127.0.0.1 --port 8080 --alias phipsyche-local -c 8192 -ngl 0
+```
+
+For a CUDA-enabled build, try `-ngl 99` instead of `-ngl 0` if the model and KV cache fit GPU memory; measure actual speed/VRAM, and reduce offload if necessary. No hardware benchmark has been performed. Choose llama.cpp and alias phipsyche-local in Dreamscape, then Apply & reset. Verify the selected service is local and not forwarding requests. The HTTP adapter uses the chat-completions SSE format, separates system/user messages, rejects tool-call deltas and incomplete streams, and preserves the existing transactional cancellation gate. Cancellation remains cooperative and bounded by the request timeout. The existing CLI and Resonance embeddings still require Ollama. Archive model labels include the conversational provider; old snapshots stay readable.
+
+Windows CI now builds a release executable after both desktop test jobs pass and uploads a portable preview artifact with README, license and SHA-256 checksum. Download from the workflow run after it succeeds, extract and verify the executable hash. WebView2 and a local inference provider are required; no Rust compiler is required to launch the resulting executable. The artifact is unsigned, not an installer, not a GitHub Release, and is not bundled with llama.cpp or model weights. No native launch or actual provider smoke test has been executed in CI. Direct in-process GGUF inference remains future work.
