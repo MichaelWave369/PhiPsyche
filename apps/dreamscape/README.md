@@ -1,4 +1,4 @@
-# Dreamscape desktop preview (v1.0.0-rc.5 · Logos)
+# Dreamscape desktop preview (v1.0.0-rc.6 · Unification)
 
 A bundled Tauri 2 interface for the existing PhiPsyche Rust core, not a published installer. No npm or external frontend server is needed. Install stable Rust, the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS (Windows: MSVC C++ build tools and WebView2; Linux: WebKitGTK 4.1 development libraries), and local Ollama. Then from the repository root:
 
@@ -88,3 +88,9 @@ Both packaged launch tests now require eight tabs and a synthetic packet/plan pr
 ## Logos: research notebook
 
 RC4 passed all five workflows at PR #18. The ninth workspace records explicit hypotheses, alternatives, predictions, falsifiers, method/baseline/budget descriptions and operator confidence with rationale. Each revision can include one declared observation (supporting, contradictory or ambiguous) with a required source label. Branch from any earlier revision; previous revisions are preserved within the staged dossier, not authenticated. Choose Use as new draft to reuse fields, excluding the prior observation. A dossier is bounded to 36 revisions and 512 KiB compact JSON, with 2048-byte required text fields and 1024-byte source labels. Export committed revisions only to a new absolute path or inspect an existing UTF-8 dossier; no automatic writes. Clear/reset discards RAM. The dossier is plaintext, editable, unverified and conveys zero authority. Confidence is subjective, not a probability; source references are not independently checked. No experiment, model, archive, network or native PhiGenesis import is invoked. PhiGenesis main at 1b30cfaa50fa1579943d76a99a0f01aa639593d8 uses finite, seeded, accounted experiments and held-out evaluation; Logos is only a manual research handoff preparation surface, not a native schema or execution integration. Packaged gates exercise all nine tabs, research branching/contradictory observation display, rejection of elevated authority and clearing. RC5 CI pending.
+
+## Unification
+
+RC5 passed all five CI workflows at PR #19 and on the merged main commit. RC6 adds accessible tab roles, arrow-key wrap, Home/End and a count-only status summary. Navigation stays available during local work; mutation controls remain disabled. The packaged launch gates now exercise keyboard focus, wrap, summary and busy-state navigation. Summary counts describe only the current bounded RAM context and staged records, not the complete saved archive or unsaved draft contents. No data transfer is initiated by navigation.
+
+A manually dispatched release-candidate workflow checks all five exact-main push workflows and the corresponding Windows artifact, validates its receipts and executable hash, and prepares a **draft prerelease** for human review. It does not rebuild, publish a stable release, sign code, or automatically publish anything on merge. See [release procedure](../../docs/RELEASE_CANDIDATE.md). RC6 CI and release workflow execution remain pending.

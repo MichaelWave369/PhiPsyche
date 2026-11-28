@@ -1,0 +1,105 @@
+name: Prepare draft release candidate
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Exact successful main commit (40 lowercase hex characters)
+        required: true
+        type: string
+      confirm:
+        description: Create an unpublished draft prerelease
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: draft-release-candidate
+  cancel-in-progress: false
+jobs:
+  validate:
+    if: inputs.confirm && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.verify.outputs.version }}
+      sha: ${{ steps.verify.outputs.sha }}
+      run_id: ${{ steps.verify.outputs.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select exact successful main build
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_SHA: ${{ inputs.source_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$REQUESTED_SHA" =~ ^[a-f0-9]{40}$ && "$REQUESTED_SHA" == "$GITHUB_SHA" ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" == "$GITHUB_SHA" ]]
+          version=$(python3 -c 'import json; print(json.load(open("apps/dreamscape/src-tauri/tauri.conf.json"))["version"])')
+          [[ "$version" =~ ^1\.0\.0-rc\.[1-9][0-9]*$ ]]
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&event=push&branch=main&per_page=100" --jq '.workflow_runs[]' | jq -s . > runs.json
+          python3 - <<'PY'
+          import json, os
+          runs = json.load(open("runs.json"))
+          expected = ["Rust CI", "Dreamscape CI", "Real provider acceptance", "Mnemosyne compatibility", "Trinity compatibility"]
+          selected = {}
+          for name in expected:
+              candidates = [r for r in runs if r["name"] == name and r["head_sha"] == os.environ["GITHUB_SHA"] and r["head_branch"] == "main" and r["event"] == "push"]
+              if not candidates:
+                  raise SystemExit(f"Missing {name}")
+              latest = max(candidates, key=lambda r: r["id"])
+              if latest["status"] != "completed" or latest["conclusion"] != "success":
+                  raise SystemExit(f"Not green: {name}")
+              selected[name] = latest["id"]
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print(f'run_id={selected["Dreamscape CI"]}', file=out)
+          PY
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+      - name: Download and validate exact artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ steps.verify.outputs.run_id }}
+          VERSION: ${{ steps.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          gh run download "$RUN_ID" --name PhiPsyche-Windows-x64-preview --dir candidate
+          python3 scripts/validate-release-candidate.py candidate "$GITHUB_SHA" "$RUN_ID" "$VERSION"
+          (cd candidate && zip -q "../PhiPsyche-$VERSION-Windows-x64.zip" *)
+          sha256sum "PhiPsyche-$VERSION-Windows-x64.zip" > RELEASE-SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reviewed-release-candidate
+          path: |
+            PhiPsyche-*-Windows-x64.zip
+            RELEASE-SHA256SUMS.txt
+          if-no-files-found: error
+  draft:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: reviewed-release-candidate
+      - name: Create draft prerelease only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.validate.outputs.version }}
+          SOURCE: ${{ needs.validate.outputs.sha }}
+          RUN_ID: ${{ needs.validate.outputs.run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE" =~ ^[a-f0-9]{40}$ && "$VERSION" =~ ^1\.0\.0-rc\.[1-9][0-9]*$ ]]
+          [[ "$(gh api "repos/$GH_REPO/branches/main" --jq .commit.sha)" == "$SOURCE" ]]
+          sha256sum -c RELEASE-SHA256SUMS.txt
+          if gh release view "v$VERSION" >/dev/null 2>&1; then echo "Release already exists"; exit 1; fi
+          if gh api "repos/$GH_REPO/git/ref/tags/v$VERSION" >/dev/null 2>&1; then echo "Tag already exists"; exit 1; fi
+          gh release create "v$VERSION" "PhiPsyche-$VERSION-Windows-x64.zip" RELEASE-SHA256SUMS.txt --target "$SOURCE" --draft --prerelease --title "PhiPsyche $VERSION (Windows preview)" --notes "Unsigned release candidate. Exact source: $SOURCE. Windows CI: https://github.com/$GH_REPO/actions/runs/$RUN_ID. Automated CPU fixture acceptance only. Local provider and WebView2 required; no bundled weights. GPU, live Ollama and personal hardware acceptance remain unverified."

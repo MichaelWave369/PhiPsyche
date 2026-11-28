@@ -65,6 +65,7 @@ function showGraph(links) {
 }
 function render(s) {
   state=s;
+  updateWorkspaceSummary();
   $("active-provider").textContent="Active inference: "+s.model;
   $("res-available").textContent="Staged non-dream line IDs: "+(s.entries.filter(e=>e.mode!=="dream").map(e=>e.line).join(", ")||"none")+". For snapshot IDs, use Continuum Search / refresh.";
   const valid = new Set(s.entries.filter(e=>e.mode!=="dream").map(e=>e.line));
@@ -105,7 +106,8 @@ function showHits(hits) {
 }
 function setBusy(v) {
   busy=v;
-  for(const el of document.querySelectorAll("button,input,select,textarea")) el.disabled=v||!invoke;
+  for(const el of document.querySelectorAll("button,input,select,textarea")) el.disabled=el.matches("[data-tab]")?false:v||!invoke;
+  updateWorkspaceSummary();
   $("cancel").disabled=true;
   $("log-save").disabled=v||!invoke||!logPacket;
   $("tri-save").disabled=v||!invoke||!triPacket;
@@ -328,7 +330,7 @@ function clearTriPlan(){
 }
 function clearTriPacket(){
   triPacket=null;clearTriPlan();$("tri-preview").replaceChildren();$("tri-buddy").replaceChildren();
-  $("tri-save").disabled=true;$("tri-plan").disabled=true;
+  $("tri-save").disabled=true;$("tri-plan").disabled=true;updateWorkspaceSummary();
 }
 function clearTrinity(){
   clearTriPacket();for(const id of ["tri-note","tri-source","tri-file","tri-packet-path","tri-blob","tri-reason","tri-plan-path"])$(id).value="";
@@ -391,7 +393,7 @@ function clearLogos(){
   const o=text("option","No dossier");o.value="";$("log-parent").replaceChildren(o);
   for(const k of logFields)$("log-"+k).value="";
   for(const id of ["log-description","log-source","log-path","log-file","log-relation"])$(id).value="";
-  $("log-confidence").value="undecided";
+  $("log-confidence").value="undecided";updateWorkspaceSummary();
 }
 function logosRender(result){
   logPacket=result.packet;$("log-history").replaceChildren();$("log-parent").replaceChildren();
@@ -449,9 +451,39 @@ function logosBindings(){
 
 function clearViews() {clearLogos();clearTrinity();resetDiagnostics();clearResonance();$("res-ids").value="";$("res-query").value="";$("archive-sessions").replaceChildren();$("archive-dreams").replaceChildren();$("archive-inspect").replaceChildren();$("archive-parent").value="";$("archive-title").value="";$("archive-query").value="";selected.clear();$("hits").replaceChildren();$("inspection").replaceChildren();$("message").value="";$("seed").value="";$("revision").value="";$("query").value="";$("journal-file").value="";$("lineage-file").value="";}
 function wire(id,fn){$(id).addEventListener("click",fn);}
-for(const b of document.querySelectorAll("[data-tab]"))b.addEventListener("click",()=>{
-  for(const t of document.querySelectorAll("[data-tab]")){const active=t===b;t.setAttribute("aria-selected",String(active));$(t.dataset.tab).hidden=!active;}
-});
+const workspaceTabs=[...document.querySelectorAll("[data-tab]")];
+function updateWorkspaceSummary(){
+  const active=workspaceTabs.find(t=>t.getAttribute("aria-selected")==="true");
+  $("workspace-name").textContent=active?.textContent||"Workspace";
+  const s=state;
+  const parts=[busy?"Working locally":"Idle",s?s.history.length+" completed context exchanges":"Context not loaded",
+    s?s.entries.length+" staged journal entries":"Journal not loaded",
+    s?.lineage?.pending?"Interpretation awaiting review":"No pending interpretation",
+    triPacket?"Handoff staged":"No staged handoff",logPacket?"Research dossier staged":"No staged research"];
+  $("workspace-summary").textContent=parts.join(" · ");
+}
+function selectWorkspace(tab,focus=false){
+  for(const t of workspaceTabs){
+    const active=t===tab;
+    t.setAttribute("aria-selected",String(active));t.tabIndex=active?0:-1;
+    $(t.dataset.tab).hidden=!active;
+  }
+  if(focus)tab.focus();
+  updateWorkspaceSummary();
+}
+for(const b of workspaceTabs){
+  b.addEventListener("click",()=>selectWorkspace(b));
+  b.addEventListener("keydown",event=>{
+    const i=workspaceTabs.indexOf(b),n=workspaceTabs.length;
+    let next;
+    if(event.key==="ArrowRight")next=(i+1)%n;
+    else if(event.key==="ArrowLeft")next=(i+n-1)%n;
+    else if(event.key==="Home")next=0;
+    else if(event.key==="End")next=n-1;
+    else return;
+    event.preventDefault();selectWorkspace(workspaceTabs[next],true);
+  });
+}
 $("provider").addEventListener("change",()=>{$("model").value=value("provider")==="llama_cpp"?"phipsyche-local":"qwen3:4b";});
 wire("reset",()=>{if(confirm("Change provider/model and discard all current in-memory work?")){clearViews();run({kind:"reset",provider:value("provider"),model:value("model")},"Provider selected; workspace reset.");}});
 wire("clear",()=>{if(confirm("Discard all in-memory work? Saved files are unchanged.")){clearViews();run({kind:"clear"},"Workspace cleared.");}});
@@ -594,7 +626,16 @@ async function boot(){
       if(!required.every(other=>$(other).hidden===(other!==id)))throw Error("Tab visibility mismatch: "+id);
       if(!tabs.every(t=>t.getAttribute("aria-selected")===String(t.dataset.tab===id)))throw Error("Tab selection mismatch");
     }
+    tabs[0].focus();
+    tabs[0].dispatchEvent(new KeyboardEvent("keydown",{key:"End",bubbles:true}));
+    if(tabs.at(-1).tabIndex!==0||$("logos").hidden||document.activeElement!==tabs.at(-1))throw Error("End key navigation failed");
+    tabs.at(-1).dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}));
+    if(tabs[0].tabIndex!==0||$("chat").hidden)throw Error("Keyboard wrap failed");
+    setBusy(true);
+    if(tabs.some(t=>t.disabled)||!$("send").disabled)throw Error("Navigation during work failed");
+    setBusy(false);
     tabs.find(t=>t.dataset.tab==="chat").click();
+    if($("workspace-name").textContent!=="Conversation"||!$("workspace-summary").textContent.includes("0 completed context exchanges"))throw Error("Workspace summary failed");
     if($("chat").hidden||!$("active-provider").textContent.includes(initial.model))throw Error("Chat render failed");
     // Confirm a second real IPC round trip; no model or archive call is made.
     const cleared=await invoke("dispatch",{action:{kind:"clear"}});
