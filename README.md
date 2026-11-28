@@ -1,22 +1,22 @@
 # Φ PhiPsyche
 
-**Operation Sovereign Mind · desktop v1.0.0-rc.3**
+**Operation Symbiosis · desktop v1.0.0-rc.4**
 
 A local-first philosophical companion inspired by the approaches of Carl Jung, Alan Watts and Terence McKenna, with an original voice. Not impersonations, independently trained agents, psychotherapy, or a claim of machine consciousness.
 
 > Thoughts may enter the mind, but they cannot act without my will.
 
-## Dreamscape desktop release candidate (v1.0.0-rc.3)
+## Dreamscape desktop release candidate (v1.0.0-rc.4)
 
-A native Tauri 2 interface now exposes the existing core in seven workspaces: Conversation, Dream Journal, Synaptic Garden, Metamorphosis, Continuum, Resonance and Diagnostics. See [setup and limitations](apps/dreamscape/README.md). Chat, Council and dreams stream locally with explicit cooperative cancellation. Continuum adds explicit local SQLite session snapshots, parent-linked branches, and a separate searchable dream archive. Convergence brings scoped Resonance comparison into the desktop, including explicitly selected Continuum snapshots. Independence adds an optional local llama.cpp conversational backend and a Windows portable CI artifact workflow. Embodiment adds local provider model inventory, explicit selection and synthetic streaming diagnostics. Awakening adds a packaged executable launch/IPC acceptance gate and synthetic memory lifecycle regression. Incarnation adds a real-provider desktop streaming/IPC acceptance gate on Linux. Sovereign Mind gates the Windows portable artifact on the same real-provider desktop check and adds build-bound receipts. The original CLI remains available. This is an unsigned release candidate, not a validated stable release.
+A native Tauri 2 interface now exposes the existing core in eight workspaces: Conversation, Dream Journal, Synaptic Garden, Metamorphosis, Continuum, Resonance, Diagnostics and Trinity. See [setup and limitations](apps/dreamscape/README.md). Chat, Council and dreams stream locally with explicit cooperative cancellation. Continuum adds explicit local SQLite session snapshots, parent-linked branches, and a separate searchable dream archive. Convergence brings scoped Resonance comparison into the desktop, including explicitly selected Continuum snapshots. Independence adds an optional local llama.cpp conversational backend and a Windows portable CI artifact workflow. Embodiment adds local provider model inventory, explicit selection and synthetic streaming diagnostics. Awakening adds a packaged executable launch/IPC acceptance gate and synthetic memory lifecycle regression. Incarnation adds a real-provider desktop streaming/IPC acceptance gate on Linux. Sovereign Mind gates the Windows portable artifact on the same real-provider desktop check and adds build-bound receipts. The original CLI remains available. This is an unsigned release candidate, not a validated stable release.
 
 ## First Light real-provider acceptance
 
-A pinned CPU-only llama.cpp/GGUF integration test and an explicit local acceptance example exercise live streaming, cancellation, recovery, dream isolation and Council sequencing. See [First Light](docs/FIRST_LIGHT.md). The First Light CPU fixture passed at PR #14 and the Linux desktop gate passed at PR #15. The Windows real-provider gate remains pending until RC3 CI succeeds.
+A pinned CPU-only llama.cpp/GGUF integration test and an explicit local acceptance example exercise live streaming, cancellation, recovery, dream isolation and Council sequencing. See [First Light](docs/FIRST_LIGHT.md). The First Light CPU fixture passed at PR #14 and the Linux desktop gate passed at PR #15. The Windows real-provider gate passed at PR #16.
 
 ## Trinity offline handoff preview
 
-A strict operator-declared note can produce a PhiBuddy manual-entry draft or an unapproved PhiMemory9 ENTER plan. See [Trinity](docs/TRINITY.md). No automatic ingestion, shared database, execution or PhiOS authority. Native compatibility CI pending.
+A strict operator-declared note can produce a PhiBuddy manual-entry draft or an unapproved PhiMemory9 ENTER plan. See [Trinity](docs/TRINITY.md). No automatic ingestion, shared database, execution or PhiOS authority. Native compatibility passed at PR #17. Symbiosis exposes the same contract in Dreamscape; RC4 desktop acceptance pending.
 
 ## Mnemosyne offline bridge preview
 
