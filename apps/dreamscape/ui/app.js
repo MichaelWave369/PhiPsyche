@@ -107,6 +107,9 @@ function setBusy(v) {
   busy=v;
   for(const el of document.querySelectorAll("button,input,select,textarea")) el.disabled=v||!invoke;
   $("cancel").disabled=true;
+  $("tri-save").disabled=v||!invoke||!triPacket;
+  $("tri-plan").disabled=v||!invoke||!triPacket;
+  $("tri-plan-save").disabled=v||!invoke||!triPlan;
   if(!v&&state) {
     for(const [i,e] of state.entries.entries()) {
       const check=$("entries").querySelectorAll("input")[i];
@@ -318,7 +321,69 @@ async function diagnosticsRun(smoke){
   }catch(e){status("Diagnostic failed: "+String(e));}
   finally{setBusy(false);}
 }
-function clearViews() {resetDiagnostics();clearResonance();$("res-ids").value="";$("res-query").value="";$("archive-sessions").replaceChildren();$("archive-dreams").replaceChildren();$("archive-inspect").replaceChildren();$("archive-parent").value="";$("archive-title").value="";$("archive-query").value="";selected.clear();$("hits").replaceChildren();$("inspection").replaceChildren();$("message").value="";$("seed").value="";$("revision").value="";$("query").value="";$("journal-file").value="";$("lineage-file").value="";}
+let triPacket=null,triPlan=null;
+function clearTriPlan(){
+  triPlan=null;$("tri-plan-preview").replaceChildren();$("tri-plan-save").disabled=true;
+}
+function clearTriPacket(){
+  triPacket=null;clearTriPlan();$("tri-preview").replaceChildren();$("tri-buddy").replaceChildren();
+  $("tri-save").disabled=true;$("tri-plan").disabled=true;
+}
+function clearTrinity(){
+  clearTriPacket();for(const id of ["tri-note","tri-source","tri-file","tri-packet-path","tri-blob","tri-reason","tri-plan-path"])$(id).value="";
+}
+function triRender(result){
+  triPacket=result.packet;clearTriPlan();
+  $("tri-preview").replaceChildren(card("Exact reviewed packet · authority none",result.packet));
+  $("tri-buddy").replaceChildren(card("Manual note",result.buddy.text),card("Unverified source label",result.buddy.source_ref));
+}
+async function triRun(action,success,renderResult){
+  if(busy||!invoke)return;
+  setBusy(true);status("Validating offline handoff…");
+  try{const result=await invoke("trinity_handoff",{action});if(renderResult)renderResult(result);status(success);}
+  catch(e){status("Handoff failed: "+String(e));}
+  finally{setBusy(false);}
+}
+function triBindings(){
+  for(const id of ["tri-note","tri-source"])$(id).addEventListener("input",clearTriPacket);
+  for(const id of ["tri-blob","tri-reason"])$(id).addEventListener("input",clearTriPlan);
+  wire("tri-clear",()=>{clearTrinity();status("Handoff cleared from RAM; exported files unchanged.");});
+  wire("tri-prepare",()=>{
+    clearTriPacket();$("tri-file").value="";
+    triRun({kind:"prepare",content:value("tri-note"),source_ref:value("tri-source")},"Packet prepared; review exact content.",triRender);
+  });
+  $("tri-file").addEventListener("change",async()=>{
+    if(busy||!invoke)return;
+    clearTriPacket();$("tri-note").value="";$("tri-source").value="";
+    const f=$("tri-file").files[0];if(!f)return;
+    if(f.size>32768){status("Packet exceeds 32 KiB.");return;}
+    setBusy(true);
+    try{
+      const packet=new TextDecoder("utf-8",{fatal:true}).decode(await f.arrayBuffer());
+      const result=await invoke("trinity_handoff",{action:{kind:"inspect",packet}});
+      triRender(result);status("Imported packet inspected; no authority granted.");
+    }catch(e){status("Packet inspection failed: "+String(e));}
+    finally{setBusy(false);}
+  });
+  wire("tri-save",()=>{
+    if(!triPacket||!confirm("Export the exact reviewed plaintext packet to a new local file?"))return;
+    triRun({kind:"save_packet",packet:triPacket,path:value("tri-packet-path")},"Packet exported; no memory writes.");
+  });
+  wire("tri-plan",()=>{
+    if(!triPacket)return;clearTriPlan();
+    const blob=value("tri-blob"),reason=value("tri-reason");
+    triRun({kind:"preview_plan",packet:triPacket,blob,reason},"Unapproved plan prepared; review exact fields.",result=>{
+      triPlan={packet:triPacket,blob,reason};
+      $("tri-plan-preview").replaceChildren(card("Unapproved ENTER plan",JSON.stringify(result.plan,null,2)));
+    });
+  });
+  wire("tri-plan-save",()=>{
+    if(!triPlan||!confirm("Export the exact reviewed unapproved plan? Native approval is still required."))return;
+    triRun({kind:"save_plan",...triPlan,path:value("tri-plan-path")},"Unapproved plan exported; no memory writes.");
+  });
+}
+
+function clearViews() {clearTrinity();resetDiagnostics();clearResonance();$("res-ids").value="";$("res-query").value="";$("archive-sessions").replaceChildren();$("archive-dreams").replaceChildren();$("archive-inspect").replaceChildren();$("archive-parent").value="";$("archive-title").value="";$("archive-query").value="";selected.clear();$("hits").replaceChildren();$("inspection").replaceChildren();$("message").value="";$("seed").value="";$("revision").value="";$("query").value="";$("journal-file").value="";$("lineage-file").value="";}
 function wire(id,fn){$(id).addEventListener("click",fn);}
 for(const b of document.querySelectorAll("[data-tab]"))b.addEventListener("click",()=>{
   for(const t of document.querySelectorAll("[data-tab]")){const active=t===b;t.setAttribute("aria-selected",String(active));$(t.dataset.tab).hidden=!active;}
@@ -441,6 +506,7 @@ async function realProviderSmoke(){
   render(cleared.state);
 }
 
+triBindings();
 async function boot(){
   if(!invoke){status("Native Tauri runtime unavailable. This static page cannot run inference.");setBusy(false);return;}
   let smoke=false;
@@ -455,7 +521,7 @@ async function boot(){
        !Array.isArray(initial.entries)||initial.entries.length!==0||initial.last!==null||
        initial.lineage!==null||typeof initial.model!=="string")throw Error("Unexpected initial workspace");
     render(initial);setBusy(false);
-    const required=["chat","dream","garden","lineage","archive","resonance","diagnostics"];
+    const required=["chat","dream","garden","lineage","archive","resonance","diagnostics","trinity"];
     const tabs=[...document.querySelectorAll("[data-tab]")];
     if(tabs.length!==required.length||!required.every(id=>tabs.some(t=>t.dataset.tab===id)))throw Error("Tab inventory mismatch");
     for(const id of required){
@@ -468,6 +534,20 @@ async function boot(){
     // Confirm a second real IPC round trip; no model or archive call is made.
     const cleared=await invoke("dispatch",{action:{kind:"clear"}});
     if(cleared.state.history.length||cleared.state.entries.length||cleared.state.last!==null)throw Error("Clear failed");
+    // Exercise the new controls and IPC with synthetic data, without exporting.
+    const prepared=await invoke("trinity_handoff",{action:{kind:"prepare",content:"Synthetic note",source_ref:"fixture:symbiosis"}});
+    triRender(prepared);setBusy(false);
+    if(!triPacket||$("tri-save").disabled||!$("tri-buddy").textContent.includes("Synthetic note"))throw Error("Handoff preview failed");
+    const inspected=await invoke("trinity_handoff",{action:{kind:"inspect",packet:triPacket}});
+    if(inspected.packet!==triPacket)throw Error("Packet inspection mismatch");
+    const plan=await invoke("trinity_handoff",{action:{kind:"preview_plan",packet:triPacket,blob:"a".repeat(32),reason:"fixture review"}});
+    if(plan.status!=="unapproved"||plan.plan.content!=="Synthetic note")throw Error("Plan preview failed");
+    let refused=false;
+    try{await invoke("trinity_handoff",{action:{kind:"inspect",packet:triPacket.replace('"none"','"approved"')}});}
+    catch(_){refused=true;}
+    if(!refused)throw Error("Authority-bearing packet accepted");
+    clearTrinity();
+    if(triPacket||!$("tri-save").disabled||$("tri-buddy").textContent)throw Error("Handoff clear failed");
     if(await invoke("launch_smoke_real_provider"))await realProviderSmoke();
     passed=true;
   }catch(e){console.error("Launch acceptance failed",e);status("Launch smoke failed: "+String(e));}

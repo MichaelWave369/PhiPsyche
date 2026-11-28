@@ -3,6 +3,7 @@
 mod workspace;
 mod archive;
 mod convergence;
+mod symbiosis;
 use convergence::{Discovery, Request};
 use phipsyche::resonance::LocalEmbed;
 use archive::{ArchiveAction, Store};
@@ -137,6 +138,12 @@ async fn provider_diagnostics(state: State<'_, Runtime>, provider: Provider, mod
     }).await.map_err(|e|e.to_string())?
 }
 
+#[tauri::command]
+async fn trinity_handoff(action: symbiosis::Action) -> Result<Value,String> {
+    tauri::async_runtime::spawn_blocking(move || symbiosis::apply(action).map_err(|e|e.to_string()))
+        .await.map_err(|e|e.to_string())?
+}
+
 // Only an explicit process argument enables this isolated launch check.
 struct LaunchSmoke { enabled: bool, real_provider: bool }
 
@@ -162,7 +169,7 @@ fn main() {
         .manage(LaunchSmoke { enabled, real_provider })
         .manage(Runtime::default())
         .manage(Active::default())
-        .invoke_handler(tauri::generate_handler![dispatch, stream, cancel, archive_command, discover, provider_diagnostics, launch_smoke_enabled, launch_smoke_real_provider, finish_launch_smoke])
+        .invoke_handler(tauri::generate_handler![dispatch, stream, cancel, archive_command, discover, provider_diagnostics, trinity_handoff, launch_smoke_enabled, launch_smoke_real_provider, finish_launch_smoke])
         .run(tauri::generate_context!())
         .expect("Dreamscape runtime failed");
 }

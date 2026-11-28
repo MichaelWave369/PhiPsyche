@@ -1,4 +1,4 @@
-# Dreamscape desktop preview (v1.0.0-rc.3 · Sovereign Mind)
+# Dreamscape desktop preview (v1.0.0-rc.4 · Symbiosis)
 
 A bundled Tauri 2 interface for the existing PhiPsyche Rust core, not a published installer. No npm or external frontend server is needed. Install stable Rust, the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS (Windows: MSVC C++ build tools and WebView2; Linux: WebKitGTK 4.1 development libraries), and local Ollama. Then from the repository root:
 
@@ -78,3 +78,9 @@ RC2 passed the Linux packaged real-provider gate at PR #15 head 2b392297a6f1c308
 The Windows artifact upload is gated on both native boot and real-provider acceptance. REAL-PROVIDER-SMOKE.json records structural checks, fixture hashes and the tested executable SHA-256; BUILD-PROVENANCE.json binds the exact source and workflow run to that same executable. These are CI-generated receipts, not cryptographic signatures or independent attestations. New Windows CI is pending. The current RC is not a stable public release; GPU, live Ollama, physical-display and human acceptance remain outstanding.
 
 For the operator's eventual Windows acceptance, use the Diagnostics tab with a trusted locally installed model, record cold and warm results and compare CPU-only versus CUDA offload under the same model, context and prompt settings. Report model revision/quantization, provider version, device/driver, VRAM and elapsed/first-delta metrics. Do not treat character rate as token throughput. No personal journal is needed for initial acceptance.
+
+## Symbiosis: Trinity workspace
+
+Trinity native consumer compatibility passed at PR #17 ([CI](https://github.com/MichaelWave369/PhiPsyche/actions/runs/46188924979)). The eighth desktop workspace exposes the existing offline handoff contract. Separately type a note and source label, or explicitly choose a bounded UTF-8 JSON packet. Review the normalized packet and manual PhiBuddy note, then optionally export to an absolute new path. Preview a PhiMemory9 ENTER plan with an explicit blob ID and reason before exporting it; edits invalidate the relevant preview. Export uses create-new writes and revalidates the exact staged payload. Clearing the handoff or workspace discards the visible staged note and plan; existing files remain. No automatic copying from chat, archive or dreams, subprocess, consumer database, inference call or native approval. The desktop adapter is stateless; the frontend stages the exact reviewed content. Source claims are not verified; exports are plaintext, and interrupted writes may leave partial files.
+
+Both packaged launch tests now require eight tabs and a synthetic packet/plan preview, rejection of an authority-bearing packet and clearing the handoff. Three new adapter regression tests exercise parsing, bounds and create-new outputs. RC4 CI pending; real GPU, live Ollama and human acceptance remain outstanding. PhiGenesis and PhiOS integration are still held, with no upstream changes.
