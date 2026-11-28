@@ -60,3 +60,7 @@ CI tests diagnostics parsing, a real loopback HTTP inventory fixture and synthet
 The release-mode Windows job now explicitly enables Tauri's custom protocol and launches a copy of the packaged executable from a separate directory with `--launch-smoke`. The bundled frontend checks a fresh RAM workspace through real IPC, visits all seven tabs and verifies selection/visibility, then clears via IPC. Exit code 42 indicates success; ordinary exit, explicit failure or timeout fails the packaging job. No provider request or archive open occurs during this check. The smoke mode is opt-in; a normal launch does not exit automatically. The uploaded artifact includes a launch receipt only if the check passes.
 
 A desktop adapter lifecycle regression uses synthetic inference and a disposable SQLite file to test completed Council retention, cancellation, selected-memory dream isolation, proposal rejection, explicit save, reopen, and deletion. This is not real model or personal-store validation. The prior manual Windows checklist still applies, including visual appearance, actual local provider generation, CPU/GPU measurements and real operator workflows. This candidate is not a signed installer or a public stable release. Direct GGUF loading, PhiBuddy/PhiOS integrations and production memory interoperability remain deferred.
+
+## First Light
+
+See [real-provider acceptance](../../docs/FIRST_LIGHT.md) for the isolated CPU CI fixture and opt-in local test commands. These complement the packaged launch gate; they do not replace manual Windows acceptance.
