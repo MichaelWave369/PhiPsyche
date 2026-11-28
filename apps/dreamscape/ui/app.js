@@ -384,6 +384,63 @@ async function importFile(input,limit,kind) {
 }
 $("journal-file").addEventListener("change",()=>importFile($("journal-file"),8*1024*1024,"load_journal"));
 $("lineage-file").addEventListener("change",()=>importFile($("lineage-file"),2*1024*1024,"load_lineage"));
+// Exercise the actual WebView Channel transport and rendered DOM, not a mock
+// backend. Fixed public fixture only; no archives or personal content.
+async function realProviderSmoke(){
+  const Channel=window.__TAURI__?.core?.Channel;
+  if(!Channel)throw Error("Native streaming channel missing");
+  const provider="llama_cpp",model="phipsyche-fixture";
+  const inv=await invoke("provider_diagnostics",{provider,model:null});
+  if(!inv.model_ids.includes(model))throw Error("Fixture model not advertised");
+  const reset=await invoke("dispatch",{action:{kind:"reset",provider,model}});
+  if(reset.model!=="llama.cpp · "+model||reset.history.length!==0)throw Error("Provider reset failed");
+  render(reset);
+  let sequence=0;
+  async function reflection(mode,input,expected){
+    const stages=[],chunks=new Map();
+    let started=0,invalid=false,deltaCount=0;
+    const channel=new Channel();
+    channel.onmessage=notice=>{
+      if(notice.kind==="started"){
+        if(started||stages.length)invalid=true;
+        started++;
+      }else if(notice.kind==="update"){
+        const e=notice.event;
+        if(e.kind==="stage"){
+          if(started!==1||chunks.has(e.mode))invalid=true;
+          stages.push(e.mode);chunks.set(e.mode,"");
+        }else if(e.kind==="delta"){
+          if(started!==1||stages.at(-1)!==e.mode||typeof e.text!=="string")invalid=true;
+          else{chunks.set(e.mode,chunks.get(e.mode)+e.text);deltaCount++;}
+        }else invalid=true;
+      }else invalid=true;
+    };
+    const reply=await invoke("stream",{runId:"real-smoke-"+(++sequence),action:{kind:"reflect",mode,input},onEvent:channel});
+    const s=reply.state,r=s.last;
+    if(!r||r.exchange.mode!==mode||!r.exchange.output.trim())throw Error("Missing completed reflection");
+    const matches=()=>JSON.stringify(stages)===JSON.stringify(expected)&&
+      chunks.get(mode)===r.exchange.output&&
+      (r.perspectives||[]).every(p=>chunks.get(p.mode)===p.text);
+    // Allow channel callbacks already queued on the WebView event loop to drain.
+    const deadline=Date.now()+3000;
+    while(!invalid&&!matches()&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,20));
+    if(invalid||started!==1||deltaCount<1||!matches())throw Error("Stream channel mismatch: "+mode);
+    render(s);
+    if(!$("last").textContent.includes(r.exchange.output))throw Error("Completed reflection did not render");
+    return s;
+  }
+  const chat=await reflection("chat","In one brief sentence, reflect on patience.",["chat"]);
+  if(chat.history.length!==1||chat.history[0].mode!=="chat")throw Error("Chat retention failed");
+  const before=JSON.stringify(chat.history);
+  const dream=await reflection("dream","Imagine a fictional blue river.",["dream"]);
+  if(JSON.stringify(dream.history)!==before)throw Error("Dream changed chat history");
+  const council=await reflection("council","Briefly consider curiosity and uncertainty.",["depth","flow","novelty","council"]);
+  if(council.history.length!==2||council.last.perspectives.length!==3)throw Error("Council retention failed");
+  const cleared=await invoke("dispatch",{action:{kind:"clear"}});
+  if(cleared.state.history.length||cleared.state.last!==null)throw Error("Final clear failed");
+  render(cleared.state);
+}
+
 async function boot(){
   if(!invoke){status("Native Tauri runtime unavailable. This static page cannot run inference.");setBusy(false);return;}
   let smoke=false;
@@ -411,8 +468,9 @@ async function boot(){
     // Confirm a second real IPC round trip; no model or archive call is made.
     const cleared=await invoke("dispatch",{action:{kind:"clear"}});
     if(cleared.state.history.length||cleared.state.entries.length||cleared.state.last!==null)throw Error("Clear failed");
+    if(await invoke("launch_smoke_real_provider"))await realProviderSmoke();
     passed=true;
-  }catch(e){status("Launch smoke failed: "+String(e));}
+  }catch(e){console.error("Launch acceptance failed",e);status("Launch smoke failed: "+String(e));}
   await invoke("finish_launch_smoke",{passed});
 }
 void boot();

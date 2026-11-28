@@ -9,17 +9,27 @@ permissions:
 jobs:
   llama-cpu:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Install native desktop acceptance prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xvfb xauth dbus-x11
       - run: rustup update stable
       - run: cargo +stable build --release --example provider_acceptance
-      - name: Real local GGUF inference and recovery
+      - name: Build packaged desktop with native assets
+        run: cargo +stable build --release --features tauri/custom-protocol --manifest-path apps/dreamscape/src-tauri/Cargo.toml
+      - name: Real local GGUF inference and desktop IPC
+        env:
+          PHIPSYCHE_DESKTOP_ACCEPTANCE: "1"
         run: bash scripts/accept-llama-cpu.sh
       - uses: actions/upload-artifact@v4
         with:
           name: PhiPsyche-real-provider-acceptance
-          path: acceptance-receipts/llama-cpu.json
+          path: |
+            acceptance-receipts/llama-cpu.json
+            acceptance-receipts/desktop-cpu.json
           if-no-files-found: error
