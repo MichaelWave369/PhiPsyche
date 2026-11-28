@@ -1,0 +1,15 @@
+"use strict";
+const fs = require("node:fs");
+const assert = require("node:assert/strict");
+const root = "apps/dreamscape/src-tauri/";
+const config = JSON.parse(fs.readFileSync(root + "tauri.conf.json", "utf8"));
+const manifest = fs.readFileSync(root + "Cargo.toml", "utf8");
+const packageSection = manifest.split(/^\[/m).find(s => s.startsWith("package]"));
+assert.ok(packageSection, "Missing package section");
+const version = packageSection.match(/^version\s*=\s*"([^"]+)"\s*$/m);
+assert.ok(version, "Missing package version");
+assert.equal(config.version, version[1], "Tauri and Cargo versions must match");
+assert.equal(config.identifier, "labs.phi369.phipsyche");
+assert.equal(config.build.frontendDist, "../ui");
+JSON.parse(fs.readFileSync(root + "capabilities/default.json", "utf8"));
+console.log("Desktop JSON configuration and package version validated.");
