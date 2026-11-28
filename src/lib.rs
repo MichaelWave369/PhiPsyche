@@ -53,6 +53,7 @@ pub struct Reflection {
     pub sources: Vec<MemorySource>,
 }
 
+pub mod garden;
 pub mod journal;
 pub use journal::{Journal, MemorySource};
 
