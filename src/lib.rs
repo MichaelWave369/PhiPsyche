@@ -57,6 +57,7 @@ pub mod garden;
 pub mod journal;
 pub mod metamorphosis;
 pub mod mnemosyne;
+pub mod resonance;
 pub mod streaming;
 pub use journal::{Journal, MemorySource};
 
