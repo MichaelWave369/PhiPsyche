@@ -1,0 +1,33 @@
+name: Trinity compatibility
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  native-handoff:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: MichaelWave369/PhiBuddy
+          ref: 5832141379174938bdd4d5487c698e228ccb9537
+          path: native-phibuddy
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: MichaelWave369/PhiMemory9
+          ref: d897308cb0af166bda9c897eac6ed03d8958577d
+          path: native-phimemory9
+          persist-credentials: false
+      - run: rustup update stable
+      - run: cargo +stable build --example trinity
+      - run: cargo +stable build --manifest-path native-phibuddy/Cargo.toml -p phibuddy --target-dir target/native-buddy
+      - run: python3 tests/native_trinity.py target/debug/examples/trinity target/native-buddy/debug/phibuddy
+        env:
+          PYTHONPATH: native-phimemory9/src

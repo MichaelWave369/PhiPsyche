@@ -61,6 +61,7 @@ pub mod metamorphosis;
 pub mod mnemosyne;
 pub mod resonance;
 pub mod streaming;
+pub mod trinity;
 pub use journal::{Journal, MemorySource};
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
