@@ -14,6 +14,10 @@ A native Tauri 2 interface now exposes the existing core in seven workspaces: Co
 
 A pinned CPU-only llama.cpp/GGUF integration test and an explicit local acceptance example exercise live streaming, cancellation, recovery, dream isolation and Council sequencing. See [First Light](docs/FIRST_LIGHT.md). The First Light CPU fixture passed at PR #14 and the Linux desktop gate passed at PR #15. The Windows real-provider gate remains pending until RC3 CI succeeds.
 
+## Trinity offline handoff preview
+
+A strict operator-declared note can produce a PhiBuddy manual-entry draft or an unapproved PhiMemory9 ENTER plan. See [Trinity](docs/TRINITY.md). No automatic ingestion, shared database, execution or PhiOS authority. Native compatibility CI pending.
+
 ## Mnemosyne offline bridge preview
 
 Inspect metadata-only PhiMemory9 R0.4 exports and create explicitly authored, unapproved ENTER plan files using the Rust example. See [bridge contract and limitations](docs/MNEMOSYNE.md). Production integration remains held; no database or model access occurs.
