@@ -4,10 +4,61 @@ mod workspace;
 use phipsyche::Ollama;
 use serde_json::Value;
 use std::sync::{Arc, Mutex};
-use tauri::State;
+use tauri::{State, ipc::Channel};
+use phipsyche::streaming::{Event, RunControl};
+use serde::Serialize;
 use workspace::{Action, Workspace};
 
 type Runtime = Arc<Mutex<Option<Workspace<Ollama>>>>;
+type Active = Arc<Mutex<Option<(String, Arc<RunControl>)>>>;
+
+#[derive(Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum Notice {
+    Started,
+    Update { event: Event },
+}
+
+#[tauri::command]
+fn cancel(active: State<'_, Active>, run_id: String) -> Result<bool, String> {
+    let guard = active.lock().map_err(|_| "Run registry unavailable".to_owned())?;
+    Ok(guard.as_ref().filter(|(id, _)| id == &run_id).map(|(_, c)| c.cancel()).unwrap_or(false))
+}
+
+#[tauri::command]
+async fn stream(state: State<'_, Runtime>, active: State<'_, Active>, run_id: String,
+    action: Action, on_event: Channel<Notice>) -> Result<Value, String> {
+    if run_id.is_empty() || run_id.len() > 80 { return Err("Invalid run ID".into()); }
+    if !matches!(&action, Action::Reflect { .. } | Action::DreamMemory { .. }) {
+        return Err("Unsupported streaming action".into());
+    }
+    let shared = Arc::clone(state.inner());
+    let registry = Arc::clone(active.inner());
+    let control = Arc::new(RunControl::default());
+    {
+        let mut guard = registry.lock().map_err(|_| "Run registry unavailable".to_owned())?;
+        if guard.is_some() { return Err("Generation already active".into()); }
+        *guard = Some((run_id.clone(), Arc::clone(&control)));
+    }
+    let cleanup = Arc::clone(&registry);
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let mut guard = shared.try_lock().map_err(|_| "Workspace busy or unavailable".to_owned())?;
+        if guard.is_none() {
+            let model = "qwen3:4b".to_owned();
+            let backend = Ollama::new(model.clone()).map_err(|e| e.to_string())?;
+            *guard = Some(Workspace::new(backend, model));
+        }
+        on_event.send(Notice::Started).map_err(|e| e.to_string())?;
+        guard.as_mut().ok_or_else(|| "Workspace unavailable".to_owned())?
+            .apply_stream(action, &control, &mut |event| {
+                on_event.send(Notice::Update { event }).map_err(|e| e.to_string().into())
+            }).map_err(|e| e.to_string())
+    }).await;
+    if let Ok(mut guard) = cleanup.lock() {
+        if guard.as_ref().map(|(id, _)| id == &run_id).unwrap_or(false) { *guard = None; }
+    }
+    result.map_err(|e| e.to_string())?
+}
 
 #[tauri::command]
 async fn dispatch(state: State<'_, Runtime>, action: Action) -> Result<Value, String> {
@@ -32,7 +83,8 @@ async fn dispatch(state: State<'_, Runtime>, action: Action) -> Result<Value, St
 fn main() {
     tauri::Builder::default()
         .manage(Runtime::default())
-        .invoke_handler(tauri::generate_handler![dispatch])
+        .manage(Active::default())
+        .invoke_handler(tauri::generate_handler![dispatch, stream, cancel])
         .run(tauri::generate_context!())
         .expect("Dreamscape runtime failed");
 }

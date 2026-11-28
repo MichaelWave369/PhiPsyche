@@ -63,6 +63,19 @@ impl<I: Inference> Workspace<I> {
         })
     }
 
+    pub fn apply_stream(&mut self, action: Action, control: &phipsyche::streaming::RunControl,
+        emit: &mut dyn FnMut(phipsyche::streaming::Event) -> Result<()>) -> Result<Value> {
+        self.last = None;
+        let record = match action {
+            Action::Reflect { mode, input } => self.psyche.reflect_stream(mode, &input, control, emit)?,
+            Action::DreamMemory { ids, seed } => self.psyche.dream_memory_stream(
+                self.journal.as_ref().ok_or("no staged journal")?, &ids, &seed, control, emit)?,
+            _ => return Err("unsupported streaming action".into()),
+        };
+        self.last = Some(record);
+        Ok(json!({"state": self.view(), "detail": null}))
+    }
+
     pub fn apply(&mut self, action: Action) -> Result<Value> {
         let mut detail = Value::Null;
         match action {

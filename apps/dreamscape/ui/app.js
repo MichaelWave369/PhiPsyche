@@ -1,7 +1,8 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const invoke = window.__TAURI__?.core?.invoke;
-let busy = false, state = null;
+let busy = false, state = null, activeRun = null;
+let serial = 0;
 const selected = new Set();
 const status = text => { $("status").textContent = text; };
 const value = id => $(id).value;
@@ -103,6 +104,7 @@ function showHits(hits) {
 function setBusy(v) {
   busy=v;
   for(const el of document.querySelectorAll("button,input,select,textarea")) el.disabled=v||!invoke;
+  $("cancel").disabled=true;
   if(!v&&state) {
     for(const [i,e] of state.entries.entries()) {
       const check=$("entries").querySelectorAll("input")[i];
@@ -111,6 +113,47 @@ function setBusy(v) {
     $("accept").disabled=!state.lineage?.pending;
     $("reject").disabled=!state.lineage?.pending;
     $("save").disabled=!state.last;
+  }
+}
+async function streamRun(action,success) {
+  if(busy||!invoke)return;
+  const Channel=window.__TAURI__?.core?.Channel;
+  if(!Channel){status("Streaming channel unavailable.");return;}
+  const runId=String(Date.now())+"-"+String(++serial);
+  const channel=new Channel();
+  let stage=null, body=null;
+  activeRun=runId;
+  $("stream-preview").replaceChildren();
+  $("stream-panel").hidden=false;
+  setBusy(true);
+  status("Starting local generation…");
+  channel.onmessage=notice=>{
+    if(activeRun!==runId)return;
+    if(notice.kind==="started"){$("cancel").disabled=false;status("Generating locally…");return;}
+    const event=notice.event;
+    if(!event)return;
+    if(event.kind==="stage"){
+      stage=event.mode;
+      const node=card("In progress · "+stage,"");
+      body=node.querySelector("pre");$("stream-preview").append(node);
+      status("Generating · "+stage);
+    }else if(event.kind==="delta"&&stage===event.mode&&body){
+      body.textContent+=event.text;
+    }
+  };
+  try{
+    const reply=await invoke("stream",{runId,action,onEvent:channel});
+    render(reply.state);
+    $("stream-preview").replaceChildren();
+    $("stream-panel").hidden=true;
+    status(success);
+  }catch(e){
+    $("stream-preview").replaceChildren();
+    $("stream-panel").hidden=true;
+    try{const fresh=await invoke("dispatch",{action:{kind:"view"}});render(fresh.state||fresh);}catch{}
+    status("Generation not saved: "+String(e));
+  }finally{
+    activeRun=null;setBusy(false);$("cancel").disabled=true;
   }
 }
 async function run(action,success,detail) {
@@ -133,9 +176,18 @@ for(const b of document.querySelectorAll("[data-tab]"))b.addEventListener("click
 });
 wire("reset",()=>{if(confirm("Change model and discard all current in-memory work?")){clearViews();run({kind:"reset",model:value("model")},"Model selected; workspace reset.");}});
 wire("clear",()=>{if(confirm("Discard all in-memory work? Saved files are unchanged.")){clearViews();run({kind:"clear"},"Workspace cleared.");}});
-wire("send",()=>run({kind:"reflect",mode:value("mode"),input:value("message")},"Reflection complete."));
-wire("dream-only",()=>run({kind:"reflect",mode:"dream",input:value("seed")},"Dream complete; fictional output."));
-wire("dream-selected",()=>run({kind:"dream_memory",ids:ids(),seed:value("seed")},"Selected-memory dream complete."));
+wire("send",()=>streamRun({kind:"reflect",mode:value("mode"),input:value("message")},"Reflection complete."));
+wire("dream-only",()=>streamRun({kind:"reflect",mode:"dream",input:value("seed")},"Dream complete; fictional output."));
+wire("dream-selected",()=>streamRun({kind:"dream_memory",ids:ids(),seed:value("seed")},"Selected-memory dream complete."));
+wire("cancel",async()=>{
+  if(!activeRun)return;
+  const id=activeRun;
+  $("cancel").disabled=true;
+  try{
+    const accepted=await invoke("cancel",{runId:id});
+    if(activeRun===id)status(accepted?"Cancellation requested; waiting for local stream to return…":"Generation already finished or unavailable.");
+  }catch(e){if(activeRun===id){status("Cancel failed: "+String(e));$("cancel").disabled=false;}}
+});
 wire("save",()=>{if(value("save-path")&&confirm("Export the latest reflection as a new plaintext file?"))run({kind:"save_reflection",path:value("save-path")},"Reflection exported.");});
 wire("find",()=>run({kind:"find",query:value("query")},"Discovery complete; no entries selected automatically.",showHits));
 wire("restore",()=>{if(selected.size&&confirm("Replace active chat with the selected journal lines?"))run({kind:"restore",ids:ids()},"Selected conversation restored.");});

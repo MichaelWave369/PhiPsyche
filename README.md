@@ -6,9 +6,9 @@ A local-first philosophical companion inspired by the approaches of Carl Jung, A
 
 > Thoughts may enter the mind, but they cannot act without my will.
 
-## Dreamscape desktop preview (v0.5)
+## Dreamscape desktop preview (v0.6 · Lucid Flow)
 
-A native Tauri 2 interface now exposes the existing core in four tabs: Conversation, Dream Journal, Synaptic Garden and Metamorphosis. See [setup and limitations](apps/dreamscape/README.md). The original CLI remains unchanged. This is a source preview, not a tested installer.
+A native Tauri 2 interface now exposes the existing core in four tabs: Conversation, Dream Journal, Synaptic Garden and Metamorphosis. See [setup and limitations](apps/dreamscape/README.md). Chat, Council and dreams stream locally with explicit cooperative cancellation. The original CLI remains available. This is a source preview, not a tested installer.
 
 ## Run locally
 
