@@ -10,7 +10,7 @@ use std::{fs::OpenOptions, io::Write, path::Path};
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Action {
     View,
-    Reset { model: String },
+    Reset { model: String, #[serde(default)] provider: phipsyche::backends::Provider },
     Reflect { mode: Mode, input: String },
     LoadJournal { name: String, text: String },
     Inspect { line: usize },

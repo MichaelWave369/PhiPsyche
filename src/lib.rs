@@ -53,6 +53,7 @@ pub struct Reflection {
     pub sources: Vec<MemorySource>,
 }
 
+pub mod backends;
 pub mod garden;
 pub mod journal;
 pub mod metamorphosis;

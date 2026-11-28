@@ -65,6 +65,7 @@ function showGraph(links) {
 }
 function render(s) {
   state=s;
+  $("active-provider").textContent="Active inference: "+s.model;
   $("res-available").textContent="Staged non-dream line IDs: "+(s.entries.filter(e=>e.mode!=="dream").map(e=>e.line).join(", ")||"none")+". For snapshot IDs, use Continuum Search / refresh.";
   const valid = new Set(s.entries.filter(e=>e.mode!=="dream").map(e=>e.line));
   for(const id of selected) if(!valid.has(id)) selected.delete(id);
@@ -291,7 +292,8 @@ function wire(id,fn){$(id).addEventListener("click",fn);}
 for(const b of document.querySelectorAll("[data-tab]"))b.addEventListener("click",()=>{
   for(const t of document.querySelectorAll("[data-tab]")){const active=t===b;t.setAttribute("aria-selected",String(active));$(t.dataset.tab).hidden=!active;}
 });
-wire("reset",()=>{if(confirm("Change model and discard all current in-memory work?")){clearViews();run({kind:"reset",model:value("model")},"Model selected; workspace reset.");}});
+$("provider").addEventListener("change",()=>{$("model").value=value("provider")==="llama_cpp"?"phipsyche-local":"qwen3:4b";});
+wire("reset",()=>{if(confirm("Change provider/model and discard all current in-memory work?")){clearViews();run({kind:"reset",provider:value("provider"),model:value("model")},"Provider selected; workspace reset.");}});
 wire("clear",()=>{if(confirm("Discard all in-memory work? Saved files are unchanged.")){clearViews();run({kind:"clear"},"Workspace cleared.");}});
 wire("send",()=>streamRun({kind:"reflect",mode:value("mode"),input:value("message")},"Reflection complete."));
 wire("dream-only",()=>streamRun({kind:"reflect",mode:"dream",input:value("seed")},"Dream complete; fictional output."));
@@ -342,5 +344,5 @@ async function importFile(input,limit,kind) {
 }
 $("journal-file").addEventListener("change",()=>importFile($("journal-file"),8*1024*1024,"load_journal"));
 $("lineage-file").addEventListener("change",()=>importFile($("lineage-file"),2*1024*1024,"load_lineage"));
-if(invoke)run({kind:"view"},"Ready · local Ollama only; no automatic saving.");
+if(invoke)run({kind:"view"},"Ready · local inference only; no automatic saving.");
 else{status("Native Tauri runtime unavailable. This static page cannot run inference.");setBusy(false);}
