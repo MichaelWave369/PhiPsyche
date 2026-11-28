@@ -6,9 +6,9 @@ A local-first philosophical companion inspired by the approaches of Carl Jung, A
 
 > Thoughts may enter the mind, but they cannot act without my will.
 
-## Dreamscape desktop preview (v0.9 · Independence)
+## Dreamscape desktop preview (v0.10 · Embodiment)
 
-A native Tauri 2 interface now exposes the existing core in four tabs: Conversation, Dream Journal, Synaptic Garden and Metamorphosis. See [setup and limitations](apps/dreamscape/README.md). Chat, Council and dreams stream locally with explicit cooperative cancellation. Continuum adds explicit local SQLite session snapshots, parent-linked branches, and a separate searchable dream archive. Convergence brings scoped Resonance comparison into the desktop, including explicitly selected Continuum snapshots. Independence adds an optional local llama.cpp conversational backend and a Windows portable CI artifact workflow. The original CLI remains available. This is an unsigned preview, not a tested installer.
+A native Tauri 2 interface now exposes the existing core in four tabs: Conversation, Dream Journal, Synaptic Garden and Metamorphosis. See [setup and limitations](apps/dreamscape/README.md). Chat, Council and dreams stream locally with explicit cooperative cancellation. Continuum adds explicit local SQLite session snapshots, parent-linked branches, and a separate searchable dream archive. Convergence brings scoped Resonance comparison into the desktop, including explicitly selected Continuum snapshots. Independence adds an optional local llama.cpp conversational backend and a Windows portable CI artifact workflow. Embodiment adds local provider model inventory, explicit selection and synthetic streaming diagnostics. The original CLI remains available. This is an unsigned preview, not a tested installer.
 
 ## Mnemosyne offline bridge preview
 

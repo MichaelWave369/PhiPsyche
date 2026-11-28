@@ -1,4 +1,4 @@
-# Dreamscape desktop preview (v0.9 · Independence)
+# Dreamscape desktop preview (v0.10 · Embodiment)
 
 A bundled Tauri 2 interface for the existing PhiPsyche Rust core, not a published installer. No npm or external frontend server is needed. Install stable Rust, the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS (Windows: MSVC C++ build tools and WebView2; Linux: WebKitGTK 4.1 development libraries), and local Ollama. Then from the repository root:
 
@@ -38,3 +38,19 @@ The desktop supports two explicit conversational providers: Ollama (127.0.0.1:11
 For a CUDA-enabled build, try `-ngl 99` instead of `-ngl 0` if the model and KV cache fit GPU memory; measure actual speed/VRAM, and reduce offload if necessary. No hardware benchmark has been performed. Choose llama.cpp and alias phipsyche-local in Dreamscape, then Apply & reset. Verify the selected service is local and not forwarding requests. The HTTP adapter uses the chat-completions SSE format, separates system/user messages, rejects tool-call deltas and incomplete streams, and preserves the existing transactional cancellation gate. Cancellation remains cooperative and bounded by the request timeout. The existing CLI and Resonance embeddings still require Ollama. Archive model labels include the conversational provider; old snapshots stay readable.
 
 Windows CI now builds a release executable after both desktop test jobs pass and uploads a portable preview artifact with README, license and SHA-256 checksum. Download from the workflow run after it succeeds, extract and verify the executable hash. WebView2 and a local inference provider are required; no Rust compiler is required to launch the resulting executable. The artifact is unsigned, not an installer, not a GitHub Release, and is not bundled with llama.cpp or model weights. No native launch or actual provider smoke test has been executed in CI. Direct in-process GGUF inference remains future work.
+
+## Embodiment diagnostics
+
+Use the Diagnostics tab to explicitly query Ollama's /api/tags or llama.cpp's /v1/models on their fixed loopback ports. Inventory requests have an eight-second timeout and bounded response/model counts. An advertised model is not proof of successful loading or local execution. Copying a model ID into provider settings does not activate it; Apply & reset is still explicit. No filesystem model scan, GGUF download, subprocess launch or cloud provider is added.
+
+The synthetic streaming test first checks the advertised model ID and then sends one fixed prompt through the selected conversational backend. It never reads active chat, journals, archives or lineage; only elapsed milliseconds, first nonempty delta latency, character count, delta count and end-to-end characters/s are returned. No response text or measurements are automatically saved. These are wall-clock measures, not tokens/s, GPU telemetry or hardware utilization. The test may include cold model loading and is not cancellable in this preview. Local endpoint configuration must be independently verified. A cloud-labeled model is refused but labels cannot prove offline behavior.
+
+### Windows acceptance (manual; not yet executed)
+1. Download the successful Dreamscape CI Windows artifact and extract it. In PowerShell run `Get-FileHash .\PhiPsyche.exe -Algorithm SHA256` and compare with SHA256SUMS.txt.
+2. Ensure WebView2 is installed. Launch the executable; verify all seven tabs render and no unexpected remote traffic occurs.
+3. Start your local provider separately. Check Diagnostics inventory and run the synthetic streaming test on a selected model. Repeat after warm-up; record model/quantization, context, CPU/GPU offload and actual hardware telemetry separately.
+4. Copy the model into settings, explicitly apply, send a chat and Council reflection, cancel a generation, verify no partial record.
+5. Import a disposable synthetic journal, inspect/select and dream, approve/reject a lineage proposal, save/open/delete a Continuum snapshot and compare selected inputs with Resonance (requires Ollama embeddings).
+6. Close/relaunch; confirm explicitly saved records persist and unsaved chat does not. Report observed failures with OS, provider version and exact build SHA.
+
+CI tests diagnostics parsing, a real loopback HTTP inventory fixture and synthetic mock inference; it does not prove the packaged UI launches, real GGUF inference or hardware acceleration. This remains an unsigned CI preview rather than a public GitHub Release.

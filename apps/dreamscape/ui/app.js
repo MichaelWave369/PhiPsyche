@@ -287,7 +287,38 @@ async function discoverRun(){
   }catch(e){clearResonance();status("Discovery failed: "+String(e));}
   finally{setBusy(false);}
 }
-function clearViews() {clearResonance();$("res-ids").value="";$("res-query").value="";$("archive-sessions").replaceChildren();$("archive-dreams").replaceChildren();$("archive-inspect").replaceChildren();$("archive-parent").value="";$("archive-title").value="";$("archive-query").value="";selected.clear();$("hits").replaceChildren();$("inspection").replaceChildren();$("message").value="";$("seed").value="";$("revision").value="";$("query").value="";$("journal-file").value="";$("lineage-file").value="";}
+let inventoryProvider=null;
+function resetDiagnostics(){
+  inventoryProvider=null;
+  $("diag-inventory").replaceChildren();
+  $("diag-result").replaceChildren();
+  const option=text("option","Check inventory first");
+  option.value="";
+  $("diag-model").replaceChildren(option);
+}
+async function diagnosticsRun(smoke){
+  if(busy||!invoke)return;
+  const provider=value("diag-provider"),model=value("diag-model");
+  if(smoke&&(!model||inventoryProvider!==provider)){status("Check inventory and select a model first.");return;}
+  if(smoke&&!confirm("Send a fixed synthetic prompt to the selected local provider? No conversation or memory is included."))return;
+  if(!smoke)resetDiagnostics();
+  $("diag-result").replaceChildren();
+  setBusy(true);status(smoke?"Testing local generation…":"Checking local model inventory…");
+  try{
+    const result=await invoke("provider_diagnostics",{provider,model:smoke?model:null});
+    if(smoke){
+      $("diag-result").append(card("Synthetic stream completed",
+        "Total: "+result.elapsed_ms+" ms\nFirst nonempty delta: "+result.first_delta_ms+" ms\nOutput: "+result.response_chars+" characters, "+result.delta_count+" deltas\nEnd-to-end: "+result.chars_per_second.toFixed(2)+" characters/s"));
+    }else{
+      inventoryProvider=provider;
+      $("diag-inventory").append(card(result.provider+" responded",result.endpoint+"\n"+result.model_ids.length+" advertised models · "+result.elapsed_ms+" ms"));
+      for(const id of result.model_ids){const o=text("option",id);o.value=id;$("diag-model").append(o);}
+    }
+    status("Diagnostic complete; no workspace changes.");
+  }catch(e){status("Diagnostic failed: "+String(e));}
+  finally{setBusy(false);}
+}
+function clearViews() {resetDiagnostics();clearResonance();$("res-ids").value="";$("res-query").value="";$("archive-sessions").replaceChildren();$("archive-dreams").replaceChildren();$("archive-inspect").replaceChildren();$("archive-parent").value="";$("archive-title").value="";$("archive-query").value="";selected.clear();$("hits").replaceChildren();$("inspection").replaceChildren();$("message").value="";$("seed").value="";$("revision").value="";$("query").value="";$("journal-file").value="";$("lineage-file").value="";}
 function wire(id,fn){$(id).addEventListener("click",fn);}
 for(const b of document.querySelectorAll("[data-tab]"))b.addEventListener("click",()=>{
   for(const t of document.querySelectorAll("[data-tab]")){const active=t===b;t.setAttribute("aria-selected",String(active));$(t.dataset.tab).hidden=!active;}
@@ -322,6 +353,15 @@ wire("archive-save-dream",()=>{
   }
 });
 wire("save",()=>{if(value("save-path")&&confirm("Export the latest reflection as a new plaintext file?"))run({kind:"save_reflection",path:value("save-path")},"Reflection exported.");});
+$("diag-provider").addEventListener("change",resetDiagnostics);
+wire("diag-list",()=>diagnosticsRun(false));
+wire("diag-smoke",()=>diagnosticsRun(true));
+wire("diag-select",()=>{
+  if(inventoryProvider!==value("diag-provider")||!value("diag-model")){status("Select an advertised model first.");return;}
+  $("provider").value=inventoryProvider;
+  $("model").value=value("diag-model");
+  status("Copied to provider settings; Apply & reset to activate.");
+});
 wire("res-run",discoverRun);
 wire("find",()=>run({kind:"find",query:value("query")},"Discovery complete; no entries selected automatically.",showHits));
 wire("restore",()=>{if(selected.size&&confirm("Replace active chat with the selected journal lines?"))run({kind:"restore",ids:ids()},"Selected conversation restored.");});
