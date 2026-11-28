@@ -1,0 +1,23 @@
+name: Mnemosyne compatibility
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  native-fixture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: MichaelWave369/PhiMemory9
+          ref: d897308cb0af166bda9c897eac6ed03d8958577d
+          path: native-phimemory9
+          persist-credentials: false
+      - run: rustup update stable
+      - run: cargo +stable build --example mnemosyne
+      - run: python3 tests/native_mnemosyne.py target/debug/examples/mnemosyne
+        env:
+          PYTHONPATH: native-phimemory9/src
