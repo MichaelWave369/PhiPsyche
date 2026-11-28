@@ -1,6 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod workspace;
+mod archive;
+use archive::{ArchiveAction, Store};
+use tauri::Manager;
 use phipsyche::Ollama;
 use serde_json::Value;
 use std::sync::{Arc, Mutex};
@@ -80,11 +83,29 @@ async fn dispatch(state: State<'_, Runtime>, action: Action) -> Result<Value, St
     }).await.map_err(|e| e.to_string())?
 }
 
+#[tauri::command]
+async fn archive_command(app: tauri::AppHandle, state: State<'_, Runtime>, action: ArchiveAction) -> Result<Value,String> {
+    let dir=app.path().app_local_data_dir().map_err(|e|e.to_string())?;
+    let shared=Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut guard=shared.try_lock().map_err(|_|"Workspace busy or unavailable".to_owned())?;
+        if guard.is_none() {
+            let model="qwen3:4b".to_owned();
+            let backend=Ollama::new(model.clone()).map_err(|e|e.to_string())?;
+            *guard=Some(Workspace::new(backend,model));
+        }
+        std::fs::create_dir_all(&dir).map_err(|e|e.to_string())?;
+        let mut store=Store::open(&dir.join("continuum.sqlite3")).map_err(|e|e.to_string())?;
+        guard.as_mut().ok_or_else(||"Workspace unavailable".to_owned())?
+            .archive(&mut store,action).map_err(|e|e.to_string())
+    }).await.map_err(|e|e.to_string())?
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(Runtime::default())
         .manage(Active::default())
-        .invoke_handler(tauri::generate_handler![dispatch, stream, cancel])
+        .invoke_handler(tauri::generate_handler![dispatch, stream, cancel, archive_command])
         .run(tauri::generate_context!())
         .expect("Dreamscape runtime failed");
 }
