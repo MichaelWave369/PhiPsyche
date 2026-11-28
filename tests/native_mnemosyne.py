@@ -29,7 +29,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert [a["id"] for a in inspected["lineage"]] == [root,child]
         assert "content" not in inspected["lineage"][0]
         full=p/"full.json"
-        save_export(engine,child,full,True,approved_sha256=export_digest(engine,child))
+        save_export(engine,child,full,include_content=True,approved_sha256=export_digest(engine,child))
         run("inspect",full,ok=False)
         note=p/"note.txt"
         note.write_text("Synthetic operator interpretation",encoding="utf-8")
