@@ -10,6 +10,10 @@ A local-first philosophical companion inspired by the approaches of Carl Jung, A
 
 A native Tauri 2 interface now exposes the existing core in four tabs: Conversation, Dream Journal, Synaptic Garden and Metamorphosis. See [setup and limitations](apps/dreamscape/README.md). Chat, Council and dreams stream locally with explicit cooperative cancellation. Continuum adds explicit local SQLite session snapshots, parent-linked branches, and a separate searchable dream archive. The original CLI remains available. This is a source preview, not a tested installer.
 
+## Mnemosyne offline bridge preview
+
+Inspect metadata-only PhiMemory9 R0.4 exports and create explicitly authored, unapproved ENTER plan files using the Rust example. See [bridge contract and limitations](docs/MNEMOSYNE.md). Production integration remains held; no database or model access occurs.
+
 ## Run locally
 
 Install stable Rust and Ollama. Start Ollama if it is not running, then:

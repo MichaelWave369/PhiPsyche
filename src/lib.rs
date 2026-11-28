@@ -56,6 +56,7 @@ pub struct Reflection {
 pub mod garden;
 pub mod journal;
 pub mod metamorphosis;
+pub mod mnemosyne;
 pub mod streaming;
 pub use journal::{Journal, MemorySource};
 
