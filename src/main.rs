@@ -1,4 +1,4 @@
-use phipsyche::{append_journal, read_bounded_line, safe_display, Mode, Ollama, Psyche, Result, PRINCIPLE};
+use phipsyche::{append_journal, read_bounded_line, safe_display, Journal, Mode, Ollama, Psyche, Result, PRINCIPLE};
 use std::io::{self, Write};
 use std::path::Path;
 
@@ -13,7 +13,7 @@ fn run() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let model = match args.next() {
         Some(flag) if flag == "--help" || flag == "-h" => {
-            println!("Usage: phipsyche [OLLAMA_MODEL]\nCommands: /mode chat|depth|flow|novelty|council, /dream SEED, /save PATH, /clear, /quit");
+            println!("Usage: phipsyche [OLLAMA_MODEL]\nCommands: /mode chat|depth|flow|novelty|council, /dream SEED, /save PATH, /load PATH, /memories, /restore IDS, /dream-memory IDS SEED, /clear, /quit");
             return Ok(());
         }
         Some(model) => model,
@@ -23,7 +23,8 @@ fn run() -> Result<()> {
     let mut psyche = Psyche::new(Ollama::new(model.clone())?);
     let mut mode = Mode::Chat;
     let mut last = None;
-    println!("Φ PhiPsyche 0.1 | {}\n{PRINCIPLE}\nIn-memory chat. /save PATH appends the last reflection to a plaintext journal. /help lists commands.", safe_display(&model));
+    let mut journal: Option<Journal> = None;
+    println!("Φ PhiPsyche 0.2 | {}\n{PRINCIPLE}\nIn-memory chat. /save PATH appends the last reflection to a plaintext journal. /help lists commands.", safe_display(&model));
     let stdin = io::stdin();
     let mut reader = stdin.lock();
     loop {
@@ -34,10 +35,57 @@ fn run() -> Result<()> {
         if line.is_empty() { continue; }
         if line == "/quit" { break; }
         if line == "/help" {
-            println!("/mode chat|depth|flow|novelty|council\n/dream SEED (no chat history)\n/save PATH (explicit plaintext export of last result)\n/clear (clears RAM history and last result)\n/quit");
+            println!("/mode chat|depth|flow|novelty|council\n/dream SEED (no chat history)\n/save PATH (explicit plaintext export of last result)\n/load PATH (stage local journal, no inference)\n/memories (list staged line IDs)\n/restore 1,2 (replace chat context with selected entries)\n/dream-memory 1,2 SEED (one-shot selected excerpts)\n/clear (clear RAM, staged journal and last result)\n/quit");
             continue;
         }
-        if line == "/clear" { psyche.clear(); last = None; println!("Session cleared. Existing exports are unchanged."); continue; }
+        if line == "/clear" { psyche.clear(); last = None; journal = None; println!("Session cleared. Existing exports are unchanged."); continue; }
+        if let Some(path) = line.strip_prefix("/load ") {
+            // Fail closed: do not keep a previous journal after a failed load.
+            journal = None;
+            match Journal::load(Path::new(path)) {
+                Ok(j) => {
+                    println!("Staged {} entries; no model call or history change. Use /memories.", j.entries().count());
+                    journal = Some(j);
+                }
+                Err(e) => eprintln!("Load failed: {}", safe_display(&e.to_string())),
+            }
+            continue;
+        }
+        if line == "/memories" {
+            if let Some(j) = &journal {
+                for (id, r) in j.entries() {
+                    let preview: String = r.exchange.input.chars().take(100).collect();
+                    println!("{id}: {:?} | {}", r.exchange.mode, safe_display(&preview.replace(['\n', '\r', '\t'], " ")));
+                }
+            } else { println!("No journal staged."); }
+            continue;
+        }
+        if let Some(ids) = line.strip_prefix("/restore ") {
+            if let Some(j) = &journal {
+                match psyche.restore(j, ids) {
+                    Ok(()) => { last = None; println!("Selected chat history restored; existing RAM chat replaced."); }
+                    Err(e) => eprintln!("Restore failed: {}", safe_display(&e.to_string())),
+                }
+            } else { println!("No journal staged."); }
+            continue;
+        }
+        if let Some(args) = line.strip_prefix("/dream-memory ") {
+            last = None;
+            match (journal.as_ref(), args.split_once(' ')) {
+                (Some(j), Some((ids, seed))) => match psyche.dream_with_memory(j, ids, seed) {
+                    Ok(record) => {
+                        println!("\nPhiPsyche (Dream; imaginative fiction): {}\n", safe_display(&record.exchange.output));
+                        for source in &record.sources {
+                            println!("Source: {} line {} (unverified journal excerpt)", safe_display(&source.journal), source.line);
+                        }
+                        last = Some(record);
+                    }
+                    Err(e) => eprintln!("Dream failed: {}", safe_display(&e.to_string())),
+                },
+                _ => println!("Stage a journal first; usage: /dream-memory 1,2 SEED"),
+            }
+            continue;
+        }
         if let Some(name) = line.strip_prefix("/mode ") {
             match Mode::parse(name) {
                 Some(m) if m != Mode::Dream => mode = m,
