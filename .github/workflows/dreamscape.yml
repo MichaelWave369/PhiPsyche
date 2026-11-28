@@ -37,7 +37,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: rustup update stable
       - name: Build release executable
-        run: cargo +stable build --release --manifest-path apps/dreamscape/src-tauri/Cargo.toml
+        run: cargo +stable build --release --features tauri/custom-protocol --manifest-path apps/dreamscape/src-tauri/Cargo.toml
       - name: Assemble portable preview and checksum
         shell: pwsh
         run: |
@@ -47,6 +47,20 @@ jobs:
           Copy-Item LICENSE dist/LICENSE
           $sha = (Get-FileHash dist/PhiPsyche.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           "$sha  PhiPsyche.exe" | Set-Content -Encoding ascii dist/SHA256SUMS.txt
+      - name: Packaged Windows launch and IPC acceptance
+        shell: pwsh
+        run: |
+          $smokeDir = Join-Path $env:RUNNER_TEMP "phipsyche-launch-$env:GITHUB_RUN_ID"
+          New-Item -ItemType Directory -Path $smokeDir -Force | Out-Null
+          Copy-Item dist/PhiPsyche.exe (Join-Path $smokeDir "PhiPsyche.exe")
+          $p = Start-Process -FilePath (Join-Path $smokeDir "PhiPsyche.exe") -ArgumentList "--launch-smoke" -WorkingDirectory $smokeDir -PassThru
+          try {
+            if (-not $p.WaitForExit(60000)) { throw "WebView/IPC launch smoke timed out" }
+            if ($p.ExitCode -ne 42) { throw "Launch smoke returned $($p.ExitCode), expected 42" }
+            "Packaged executable WebView boot, seven tabs and IPC round trips passed." | Set-Content dist/LAUNCH-SMOKE.txt
+          } finally {
+            if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: PhiPsyche-Windows-x64-preview

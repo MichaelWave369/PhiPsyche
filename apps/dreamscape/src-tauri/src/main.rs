@@ -137,11 +137,26 @@ async fn provider_diagnostics(state: State<'_, Runtime>, provider: Provider, mod
     }).await.map_err(|e|e.to_string())?
 }
 
+// Only an explicit process argument enables this isolated launch check.
+struct LaunchSmoke(bool);
+
+#[tauri::command]
+fn launch_smoke_enabled(mode: State<'_, LaunchSmoke>) -> bool { mode.0 }
+
+#[tauri::command]
+async fn finish_launch_smoke(app: tauri::AppHandle, mode: State<'_, LaunchSmoke>, passed: bool) -> Result<(),String> {
+    if !mode.0 { return Err("launch smoke not enabled".into()); }
+    // A distinct exit code prevents an ordinary window close from counting as success.
+    app.exit(if passed {42} else {43});
+    Ok(())
+}
+
 fn main() {
     tauri::Builder::default()
+        .manage(LaunchSmoke(std::env::args().any(|arg| arg == "--launch-smoke")))
         .manage(Runtime::default())
         .manage(Active::default())
-        .invoke_handler(tauri::generate_handler![dispatch, stream, cancel, archive_command, discover, provider_diagnostics])
+        .invoke_handler(tauri::generate_handler![dispatch, stream, cancel, archive_command, discover, provider_diagnostics, launch_smoke_enabled, finish_launch_smoke])
         .run(tauri::generate_context!())
         .expect("Dreamscape runtime failed");
 }
