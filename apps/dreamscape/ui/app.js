@@ -1,0 +1,162 @@
+"use strict";
+const $ = id => document.getElementById(id);
+const invoke = window.__TAURI__?.core?.invoke;
+let busy = false, state = null;
+const selected = new Set();
+const status = text => { $("status").textContent = text; };
+const value = id => $(id).value;
+const number = id => Number(value(id));
+const ids = () => [...selected].join(",");
+const text = (tag, value, cls) => {
+  const node = document.createElement(tag);
+  node.textContent = String(value ?? "");
+  if (cls) node.className = cls;
+  return node;
+};
+function card(title, content) {
+  const node = document.createElement("article");
+  node.className = "record";
+  node.append(text("strong", title), text("pre", content));
+  return node;
+}
+function button(label, handler) {
+  const b = text("button", label);
+  b.addEventListener("click", handler);
+  b.disabled = busy || !invoke;
+  return b;
+}
+function showReflection(container, r) {
+  container.replaceChildren();
+  if (!r) { container.append(text("p", "No completed reflection.")); return; }
+  container.append(card(r.exchange.mode === "dream" ? "Dream · imaginative fiction" : r.exchange.mode,
+    "Input: " + r.exchange.input + "\n\n" + r.exchange.output));
+  for (const p of r.perspectives || []) container.append(card("Council draft · " + p.mode, p.text));
+  for (const s of r.sources || []) container.append(card("Unverified source · " + s.journal + " · line " + s.line,
+    "User: " + s.input_excerpt + "\nGenerated: " + s.output_excerpt));
+}
+function showSelection() { $("selection").textContent = selected.size ? "Selected lines: " + ids() : "No selected entries"; }
+function showGraph(links) {
+  const graph = $("graph");
+  graph.replaceChildren();
+  const ns = "http://www.w3.org/2000/svg";
+  const nodes = [...new Set(links.flatMap(l => [l.left,l.right]))].sort((a,b)=>a-b);
+  const pos = new Map(nodes.map((id,i) => {
+    const t = (i / nodes.length) * Math.PI * 2 - Math.PI / 2;
+    return [id,[320 + 245*Math.cos(t),180 + 135*Math.sin(t)]];
+  }));
+  const svg = (tag, attrs) => {
+    const el = document.createElementNS(ns,tag);
+    for (const [k,v] of Object.entries(attrs)) el.setAttribute(k,String(v));
+    return el;
+  };
+  for (const l of links) {
+    const [x1,y1]=pos.get(l.left),[x2,y2]=pos.get(l.right);
+    graph.append(svg("line",{x1,y1,x2,y2}));
+  }
+  for (const id of nodes) {
+    const [x,y]=pos.get(id);
+    const g=svg("g",{});
+    g.append(svg("circle",{cx:x,cy:y,r:19}));
+    const label=svg("text",{x,y:y+5,"text-anchor":"middle"});
+    label.textContent=String(id);
+    g.append(label);graph.append(g);
+  }
+}
+function render(s) {
+  state=s;
+  const valid = new Set(s.entries.filter(e=>e.mode!=="dream").map(e=>e.line));
+  for(const id of selected) if(!valid.has(id)) selected.delete(id);
+  $("history").replaceChildren(...s.history.map(e=>card(e.mode,"You: "+e.input+"\n\nPhiPsyche: "+e.output)));
+  showReflection($("last"),s.last);
+  $("entries").replaceChildren();
+  for(const e of s.entries) {
+    const node=card("Line "+e.line+" · "+e.mode,e.preview);
+    const label=document.createElement("label"),check=document.createElement("input");
+    check.type="checkbox";check.checked=selected.has(e.line);
+    check.disabled=busy||e.mode==="dream";
+    check.addEventListener("change",()=>{
+      if(check.checked&&selected.size>=3){check.checked=false;status("Choose at most three records.");return;}
+      if(check.checked)selected.add(e.line);else selected.delete(e.line);
+      showSelection();
+    });
+    label.append(check,text("span",e.mode==="dream"?"Fiction: inspection only":"Select for explicit use"));
+    node.append(label,button("Inspect",()=>run({kind:"inspect",line:e.line},"Inspected line.",d=>showReflection($("inspection"),d))));
+    if(e.mode!=="dream") node.append(button("Related",()=>run({kind:"related",line:e.line},"Related entries.",showHits)));
+    $("entries").append(node);
+  }
+  showSelection();showGraph(s.links);
+  $("links").replaceChildren(...s.links.map(l=>card(l.left+" ↔ "+l.right+" · score "+l.score,l.terms.join(", "))));
+  $("themes").textContent=s.themes.map(([t,n])=>t+" ("+n+")").join(" · ")||"No recurring terms.";
+  $("tree").replaceChildren();$("pending").replaceChildren();
+  if(s.lineage) {
+    const r=s.lineage.root;
+    $("tree").append(card("Root 0 · unverified excerpt · "+r.journal+" line "+r.line,r.input_excerpt+"\n\n"+r.output_excerpt));
+    for(const r of s.lineage.revisions) $("tree").append(card("Revision "+r.id+" ← "+r.parent+" · "+JSON.stringify(r.origin),r.text));
+    if(s.lineage.pending) $("pending").append(card("Pending · NOT accepted",s.lineage.pending.text));
+  }
+}
+function showHits(hits) {
+  $("hits").replaceChildren();
+  if(!hits?.length) $("hits").append(text("p","No lexical matches."));
+  for(const h of hits||[]) $("hits").append(card("Line "+h.line+" · score "+h.score,h.terms.join(", ")));
+}
+function setBusy(v) {
+  busy=v;
+  for(const el of document.querySelectorAll("button,input,select,textarea")) el.disabled=v||!invoke;
+  if(!v&&state) {
+    for(const [i,e] of state.entries.entries()) {
+      const check=$("entries").querySelectorAll("input")[i];
+      if(check&&e.mode==="dream")check.disabled=true;
+    }
+    $("accept").disabled=!state.lineage?.pending;
+    $("reject").disabled=!state.lineage?.pending;
+    $("save").disabled=!state.last;
+  }
+}
+async function run(action,success,detail) {
+  if(busy||!invoke)return;
+  setBusy(true);status("Working locally…");
+  try {
+    const reply=await invoke("dispatch",{action});
+    render(reply.state||reply);
+    if(detail)detail(reply.detail);
+    status(success||"Ready.");
+  } catch(e) {
+    try {const fresh=await invoke("dispatch",{action:{kind:"view"}});render(fresh.state||fresh);}catch{}
+    status("Error: "+String(e));
+  } finally {setBusy(false);}
+}
+function clearViews() {selected.clear();$("hits").replaceChildren();$("inspection").replaceChildren();$("message").value="";$("seed").value="";$("revision").value="";$("query").value="";$("journal-file").value="";$("lineage-file").value="";}
+function wire(id,fn){$(id).addEventListener("click",fn);}
+for(const b of document.querySelectorAll("[data-tab]"))b.addEventListener("click",()=>{
+  for(const t of document.querySelectorAll("[data-tab]")){const active=t===b;t.setAttribute("aria-selected",String(active));$(t.dataset.tab).hidden=!active;}
+});
+wire("reset",()=>{if(confirm("Change model and discard all current in-memory work?")){clearViews();run({kind:"reset",model:value("model")},"Model selected; workspace reset.");}});
+wire("clear",()=>{if(confirm("Discard all in-memory work? Saved files are unchanged.")){clearViews();run({kind:"clear"},"Workspace cleared.");}});
+wire("send",()=>run({kind:"reflect",mode:value("mode"),input:value("message")},"Reflection complete."));
+wire("dream-only",()=>run({kind:"reflect",mode:"dream",input:value("seed")},"Dream complete; fictional output."));
+wire("dream-selected",()=>run({kind:"dream_memory",ids:ids(),seed:value("seed")},"Selected-memory dream complete."));
+wire("save",()=>{if(value("save-path")&&confirm("Export the latest reflection as a new plaintext file?"))run({kind:"save_reflection",path:value("save-path")},"Reflection exported.");});
+wire("find",()=>run({kind:"find",query:value("query")},"Discovery complete; no entries selected automatically.",showHits));
+wire("restore",()=>{if(selected.size&&confirm("Replace active chat with the selected journal lines?"))run({kind:"restore",ids:ids()},"Selected conversation restored.");});
+wire("reframe",()=>run({kind:"reframe",line:number("line-root")},"Lineage opened."));
+wire("close-lineage",()=>{if(confirm("Discard unsaved lineage and pending proposal?"))run({kind:"close_lineage"},"Lineage closed.");});
+wire("revise",()=>run({kind:"revise",parent:number("parent"),text:value("revision")},"Operator revision added."));
+wire("propose",()=>run({kind:"propose",parent:number("parent"),lens:value("lens"),question:value("revision")},"Proposal ready for review."));
+wire("accept",()=>run({kind:"accept"},"Proposal accepted as an interpretation, not fact."));
+wire("reject",()=>run({kind:"reject"},"Proposal discarded."));
+wire("save-lineage",()=>{if(value("lineage-path")&&confirm("Export accepted lineage as a new plaintext file?"))run({kind:"save_lineage",path:value("lineage-path")},"Lineage exported.");});
+async function importFile(input,limit,kind) {
+  const file=input.files?.[0];if(!file||busy||!invoke)return;
+  setBusy(true);
+  try {
+    if(file.size>limit)throw new Error("File exceeds import limit.");
+    const body=new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer());
+    if(kind==="load_journal"){selected.clear();$("inspection").replaceChildren();$("hits").replaceChildren();}
+    setBusy(false);await run({kind,...(kind==="load_journal"?{name:file.name}:{}),text:body},"File staged; no inference performed.");
+  }catch(e){status("Import failed: "+String(e));}finally{setBusy(false);input.value="";}
+}
+$("journal-file").addEventListener("change",()=>importFile($("journal-file"),8*1024*1024,"load_journal"));
+$("lineage-file").addEventListener("change",()=>importFile($("lineage-file"),2*1024*1024,"load_lineage"));
+if(invoke)run({kind:"view"},"Ready · local Ollama only; no automatic saving.");
+else{status("Native Tauri runtime unavailable. This static page cannot run inference.");setBusy(false);}
