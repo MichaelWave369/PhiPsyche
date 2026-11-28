@@ -64,6 +64,10 @@ impl<I: Inference> Workspace<I> {
         })
     }
 
+    pub fn compare_journal<E: phipsyche::resonance::Embed>(&self, backend: &E, ids: &str, query: &str, threshold: f64) -> Result<Value> {
+        crate::convergence::journal_compare(backend,self.journal.as_ref().ok_or("no staged journal")?,ids,query,threshold)
+    }
+
     pub fn apply_stream(&mut self, action: Action, control: &phipsyche::streaming::RunControl,
         emit: &mut dyn FnMut(phipsyche::streaming::Event) -> Result<()>) -> Result<Value> {
         self.last = None;

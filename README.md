@@ -6,9 +6,9 @@ A local-first philosophical companion inspired by the approaches of Carl Jung, A
 
 > Thoughts may enter the mind, but they cannot act without my will.
 
-## Dreamscape desktop preview (v0.7 · Continuum)
+## Dreamscape desktop preview (v0.8 · Convergence)
 
-A native Tauri 2 interface now exposes the existing core in four tabs: Conversation, Dream Journal, Synaptic Garden and Metamorphosis. See [setup and limitations](apps/dreamscape/README.md). Chat, Council and dreams stream locally with explicit cooperative cancellation. Continuum adds explicit local SQLite session snapshots, parent-linked branches, and a separate searchable dream archive. The original CLI remains available. This is a source preview, not a tested installer.
+A native Tauri 2 interface now exposes the existing core in four tabs: Conversation, Dream Journal, Synaptic Garden and Metamorphosis. See [setup and limitations](apps/dreamscape/README.md). Chat, Council and dreams stream locally with explicit cooperative cancellation. Continuum adds explicit local SQLite session snapshots, parent-linked branches, and a separate searchable dream archive. Convergence brings scoped Resonance comparison into the desktop, including explicitly selected Continuum snapshots. The original CLI remains available. This is a source preview, not a tested installer.
 
 ## Mnemosyne offline bridge preview
 
