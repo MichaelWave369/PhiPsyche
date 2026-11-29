@@ -98,6 +98,16 @@ impl Ollama {
             .build()?;
         Ok(Self { client, model })
     }
+
+    // Council already orchestrates independent perspectives. Ask Ollama for
+    // answer text instead of spending the bounded generation budget on traces.
+    fn request(&self, system: &str, input: &str, stream: bool) -> serde_json::Value {
+        serde_json::json!({
+            "model": self.model, "system": system, "prompt": input,
+            "stream": stream, "think": false,
+            "options": {"num_predict": 2048, "num_ctx": 8192}
+        })
+    }
 }
 
 impl Inference for Ollama {
@@ -105,28 +115,16 @@ impl Inference for Ollama {
         emit: &mut dyn FnMut(&str) -> Result<()>) -> Result<String> {
         control.check()?;
         let response = self.client.post("http://127.0.0.1:11434/api/generate")
-            .json(&serde_json::json!({
-                "model": self.model, "system": system, "prompt": input,
-                "stream": true, "options": {"num_predict": 768, "num_ctx": 8192}
-            })).send()?.error_for_status()?;
+            .json(&self.request(system, input, true)).send()?.error_for_status()?;
         streaming::read_stream(std::io::BufReader::new(response), control, emit)
     }
     fn complete(&self, system: &str, input: &str) -> Result<String> {
-        #[derive(Deserialize)]
-        struct Reply { response: String, done: bool }
         let response = self.client.post("http://127.0.0.1:11434/api/generate")
-            .json(&serde_json::json!({
-                "model": self.model, "system": system, "prompt": input,
-                "stream": false, "options": {"num_predict": 768, "num_ctx": 8192}
-            })).send()?.error_for_status()?;
+            .json(&self.request(system, input, false)).send()?.error_for_status()?;
         let mut bytes = Vec::new();
         response.take((MAX_RESPONSE + 1) as u64).read_to_end(&mut bytes)?;
         if bytes.len() > MAX_RESPONSE { return Err("response limit exceeded".into()); }
-        let reply: Reply = serde_json::from_slice(&bytes)?;
-        if !reply.done || reply.response.trim().is_empty() {
-            return Err("incomplete or empty model response".into());
-        }
-        Ok(reply.response)
+        streaming::read_reply(&bytes)
     }
 }
 
@@ -268,6 +266,20 @@ mod tests {
             calls.push((system.into(), input.into()));
             if self.fail_at == Some(calls.len()) { return Err("mock failure".into()); }
             Ok(format!("response {}", calls.len()))
+        }
+    }
+    #[test]
+    fn ollama_requests_answer_only_in_both_modes() {
+        let provider=Ollama::new("qwen3:4b".into()).unwrap();
+        for stream in [true,false]{
+            let r=provider.request("system","input",stream);
+            assert_eq!(r["model"],"qwen3:4b");
+            assert_eq!(r["think"],false);
+            assert_eq!(r["stream"],stream);
+            assert_eq!(r["options"]["num_predict"],2048);
+            assert_eq!(r["options"]["num_ctx"],8192);
+            assert_eq!(r["system"],"system");
+            assert_eq!(r["prompt"],"input");
         }
     }
     #[test]

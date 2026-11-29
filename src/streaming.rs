@@ -33,12 +33,34 @@ pub enum Event {
 struct Frame {
     #[serde(default)] response: String,
     #[serde(default)] done: bool,
+    #[serde(default)] thinking: String,
+    done_reason: Option<String>,
     error: Option<String>,
+}
+fn empty_answer(saw_thinking: bool, reason: Option<&str>) -> crate::Result<String> {
+    if saw_thinking {
+        return Err("Ollama returned thinking without an answer; ensure the local provider supports think:false or select a non-thinking model".into());
+    }
+    if reason == Some("length") {
+        return Err("Ollama reached its generation limit without answer text".into());
+    }
+    Err("Ollama completed without answer text; check the model in Diagnostics".into())
+}
+pub(crate) fn read_reply(bytes: &[u8]) -> Result<String> {
+    let frame: Frame = serde_json::from_slice(bytes)?;
+    if frame.error.is_some() { return Err("Ollama reported a response error".into()); }
+    if !frame.done { return Err("incomplete Ollama response".into()); }
+    if frame.response.len() > MAX_RESPONSE { return Err("response limit exceeded".into()); }
+    if frame.response.trim().is_empty() {
+        return empty_answer(!frame.thinking.is_empty(), frame.done_reason.as_deref());
+    }
+    Ok(frame.response)
 }
 pub fn read_stream(mut reader: impl BufRead, control: &RunControl,
     emit: &mut dyn FnMut(&str) -> Result<()>) -> Result<String> {
     let mut output = String::new();
     let mut total = 0usize;
+    let mut saw_thinking = false;
     loop {
         control.check()?;
         let mut bytes = Vec::new();
@@ -49,6 +71,8 @@ pub fn read_stream(mut reader: impl BufRead, control: &RunControl,
         if n > MAX_FRAME || total > MAX_WIRE { return Err("stream limit exceeded".into()); }
         let frame: Frame = serde_json::from_slice(&bytes)?;
         if frame.error.is_some() { return Err("Ollama reported a stream error".into()); }
+        // Never emit or retain provider thinking as a completed answer.
+        saw_thinking |= !frame.thinking.is_empty();
         if output.len() + frame.response.len() > MAX_RESPONSE { return Err("response limit exceeded".into()); }
         if !frame.response.is_empty() {
             emit(&frame.response)?;
@@ -56,7 +80,7 @@ pub fn read_stream(mut reader: impl BufRead, control: &RunControl,
         }
         control.check()?;
         if frame.done {
-            if output.trim().is_empty() { return Err("empty model response".into()); }
+            if output.trim().is_empty() { return empty_answer(saw_thinking, frame.done_reason.as_deref()); }
             return Ok(output);
         }
     }
@@ -79,7 +103,7 @@ impl<I: Inference> Inference for Adapter<'_, I> {
         self.backend.complete_stream(system, input, self.control, &mut |text| {
             self.control.check()?;
             (self.emit.borrow_mut())(Event::Delta { mode, text: text.to_owned() })
-        })
+        }).map_err(|e| format!("{mode:?} stage: {e}").into())
     }
 }
 
@@ -127,6 +151,29 @@ mod tests {
             assert!(read_stream(Cursor::new(wire), &RunControl::default(), &mut |_| Ok(())).is_err());
         }
         assert!(read_stream(Cursor::new(vec![b'x'; MAX_FRAME+1]), &RunControl::default(), &mut |_| Ok(())).is_err());
+    }
+    #[test]
+    fn thinking_only_completion_is_not_an_answer() {
+        let wire = concat!("{\"thinking\":\"private trace\",\"response\":\"\",\"done\":false}\n",
+            "{\"response\":\"\",\"done\":true,\"done_reason\":\"length\"}\n");
+        let mut chunks=Vec::new();
+        let err=read_stream(Cursor::new(wire),&RunControl::default(),&mut |s|{chunks.push(s.to_owned());Ok(())}).unwrap_err();
+        assert!(err.to_string().contains("thinking without an answer"));
+        assert!(chunks.is_empty());
+        assert!(!err.to_string().contains("private trace"));
+        let err=read_reply(br#"{"thinking":"private trace","response":"","done":true,"done_reason":"length"}"#).unwrap_err();
+        assert!(err.to_string().contains("thinking without an answer"));
+    }
+    #[test]
+    fn thinking_is_ignored_when_a_real_answer_arrives() {
+        let wire=concat!("{\"thinking\":\"private trace\",\"response\":\"\",\"done\":false}\n",
+            "{\"response\":\"Visible answer\",\"done\":true,\"done_reason\":\"stop\"}\n");
+        let mut chunks=Vec::new();
+        assert_eq!(read_stream(Cursor::new(wire),&RunControl::default(),&mut |s|{chunks.push(s.to_owned());Ok(())}).unwrap(),"Visible answer");
+        assert_eq!(chunks,["Visible answer"]);
+        assert_eq!(read_reply(br#"{"thinking":"private trace","response":"Visible answer","done":true}"#).unwrap(),"Visible answer");
+        assert!(read_reply(br#"{"response":"","done":true,"done_reason":"length"}"#).unwrap_err().to_string().contains("generation limit"));
+        assert!(read_reply(br#"{"response":"partial","done":false}"#).is_err());
     }
     #[test]
     fn cancellation_during_delta_stops_publication() {
