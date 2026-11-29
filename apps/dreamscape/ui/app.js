@@ -146,7 +146,7 @@ async function streamRun(action,success) {
       stage=event.mode;
       const node=card("In progress · "+stage,"");
       body=node.querySelector("pre");$("stream-preview").append(node);
-      status("Generating · "+stage);
+      status("Generating · "+stage+(state?.model?.startsWith("Ollama")?" (waiting for validated answer)":""));
     }else if(event.kind==="delta"&&stage===event.mode&&body){
       body.textContent+=event.text;
     }
