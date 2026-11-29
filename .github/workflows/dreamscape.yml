@@ -36,7 +36,7 @@ jobs:
   windows-preview:
     needs: desktop
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4
       - run: rustup update stable
@@ -68,14 +68,19 @@ jobs:
       - name: Packaged Windows real-provider acceptance
         shell: pwsh
         run: ./scripts/accept-llama-windows.ps1 -Executable dist/PhiPsyche.exe -Receipt dist/REAL-PROVIDER-SMOKE.json
+      - name: Packaged Windows Ollama Qwen3 acceptance
+        shell: pwsh
+        run: ./scripts/accept-ollama-windows.ps1 -Executable dist/PhiPsyche.exe -Receipt dist/OLLAMA-PROVIDER-SMOKE.json
       - name: Write release candidate provenance
         shell: pwsh
         run: |
           $config = Get-Content apps/dreamscape/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
           $receipt = Get-Content dist/REAL-PROVIDER-SMOKE.json -Raw | ConvertFrom-Json
+          $ollama = Get-Content dist/OLLAMA-PROVIDER-SMOKE.json -Raw | ConvertFrom-Json
           $sha = (Get-FileHash dist/PhiPsyche.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          if (-not $ollama.passed -or $ollama.executable_sha256 -ne $sha -or $ollama.source_sha -ne $env:GITHUB_SHA -or $ollama.provider -ne "Ollama") { throw "Ollama acceptance receipt does not match artifact" }
           if (-not $receipt.passed -or $receipt.executable_sha256 -ne $sha -or $receipt.source_sha -ne $env:GITHUB_SHA) { throw "Acceptance receipt does not match artifact" }
-          [ordered]@{ schema = "phipsyche/release-candidate/v1"; version = $config.version; source_sha = $env:GITHUB_SHA; run_id = $env:GITHUB_RUN_ID; executable_sha256 = $sha; windows_launch = "passed"; windows_real_cpu_provider = "passed"; stable = $false; signed = $false } | ConvertTo-Json | Set-Content dist/BUILD-PROVENANCE.json -Encoding utf8
+          [ordered]@{ schema = "phipsyche/release-candidate/v1"; version = $config.version; source_sha = $env:GITHUB_SHA; run_id = $env:GITHUB_RUN_ID; executable_sha256 = $sha; windows_launch = "passed"; windows_real_cpu_provider = "passed"; windows_ollama_cpu_provider = "passed"; stable = $false; signed = $false } | ConvertTo-Json | Set-Content dist/BUILD-PROVENANCE.json -Encoding utf8
       - uses: actions/upload-artifact@v4
         with:
           name: PhiPsyche-Windows-x64-preview
