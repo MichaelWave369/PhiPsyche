@@ -550,11 +550,13 @@ $("lineage-file").addEventListener("change",()=>importFile($("lineage-file"),2*1
 async function realProviderSmoke(){
   const Channel=window.__TAURI__?.core?.Channel;
   if(!Channel)throw Error("Native streaming channel missing");
-  const provider="llama_cpp",model="phipsyche-fixture";
+  const ollama=await invoke("launch_smoke_ollama");
+  const provider=ollama?"ollama":"llama_cpp",model=ollama?"qwen3:0.6b":"phipsyche-fixture";
+  const label=ollama?"Ollama · ":"llama.cpp · ";
   const inv=await invoke("provider_diagnostics",{provider,model:null});
   if(!inv.model_ids.includes(model))throw Error("Fixture model not advertised");
   const reset=await invoke("dispatch",{action:{kind:"reset",provider,model}});
-  if(reset.model!=="llama.cpp · "+model||reset.history.length!==0)throw Error("Provider reset failed");
+  if(reset.model!==label+model||reset.history.length!==0)throw Error("Provider reset failed");
   render(reset);
   let sequence=0;
   async function reflection(mode,input,expected){

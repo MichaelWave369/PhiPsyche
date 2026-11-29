@@ -152,13 +152,16 @@ async fn logos_research(action: logos_adapter::Action) -> Result<Value,String> {
 }
 
 // Only an explicit process argument enables this isolated launch check.
-struct LaunchSmoke { enabled: bool, real_provider: bool }
+struct LaunchSmoke { enabled: bool, real_provider: bool, ollama: bool }
 
 #[tauri::command]
 fn launch_smoke_enabled(mode: State<'_, LaunchSmoke>) -> bool { mode.enabled }
 
 #[tauri::command]
 fn launch_smoke_real_provider(mode: State<'_, LaunchSmoke>) -> bool { mode.real_provider }
+
+#[tauri::command]
+fn launch_smoke_ollama(mode: State<'_, LaunchSmoke>) -> bool { mode.ollama }
 
 #[tauri::command]
 async fn finish_launch_smoke(app: tauri::AppHandle, mode: State<'_, LaunchSmoke>, passed: bool) -> Result<(),String> {
@@ -170,13 +173,14 @@ async fn finish_launch_smoke(app: tauri::AppHandle, mode: State<'_, LaunchSmoke>
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let real_provider = args.iter().any(|arg| arg == "--real-provider-smoke");
+    let ollama = args.iter().any(|arg| arg == "--ollama-provider-smoke");
+    let real_provider = ollama || args.iter().any(|arg| arg == "--real-provider-smoke");
     let enabled = real_provider || args.iter().any(|arg| arg == "--launch-smoke");
     tauri::Builder::default()
-        .manage(LaunchSmoke { enabled, real_provider })
+        .manage(LaunchSmoke { enabled, real_provider, ollama })
         .manage(Runtime::default())
         .manage(Active::default())
-        .invoke_handler(tauri::generate_handler![dispatch, stream, cancel, archive_command, discover, provider_diagnostics, trinity_handoff, logos_research, launch_smoke_enabled, launch_smoke_real_provider, finish_launch_smoke])
+        .invoke_handler(tauri::generate_handler![dispatch, stream, cancel, archive_command, discover, provider_diagnostics, trinity_handoff, logos_research, launch_smoke_enabled, launch_smoke_real_provider, launch_smoke_ollama, finish_launch_smoke])
         .run(tauri::generate_context!())
         .expect("Dreamscape runtime failed");
 }

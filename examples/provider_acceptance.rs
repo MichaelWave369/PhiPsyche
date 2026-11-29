@@ -16,6 +16,16 @@ fn run()->Result<Value>{
     let inventory=diagnostics::inventory(provider)?;
     require(inventory.model_ids.iter().any(|id|id==model),"model not advertised")?;
     let smoke=diagnostics::smoke_with(&Backend::new(provider,model)?)?;
+    // Test the non-streaming path used by lineage proposals and the CLI too.
+    // Keep the existing llama.cpp receipt shape stable.
+    let mut direct_ms=None;
+    if matches!(provider,Provider::Ollama) {
+        use phipsyche::Inference;
+        let start=Instant::now();
+        let answer=Backend::new(provider,model)?.complete("Synthetic acceptance. Respond in one brief sentence.","What is patience?")?;
+        require(!answer.trim().is_empty(),"non-streaming answer empty")?;
+        direct_ms=Some(start.elapsed().as_millis());
+    }
     let mut psyche=Psyche::new(Backend::new(provider,model)?);
     let mut checks=Vec::new();
     let start=Instant::now();
@@ -49,7 +59,7 @@ fn run()->Result<Value>{
     require(stages==[Mode::Depth,Mode::Flow,Mode::Novelty,Mode::Council]&&council.perspectives.len()==3&&psyche.history().len()==2&&!council.exchange.output.trim().is_empty(),"council contract failed")?;
     checks.push(json!({"name":"council","elapsed_ms":start.elapsed().as_millis(),"stages":stages}));
     Ok(json!({"schema":"phipsyche/provider-acceptance/v1","passed":true,"provider":inventory.provider,
-        "model":model,"smoke":smoke,"checks":checks,"scope":"synthetic prompts; structural acceptance only; not semantic quality or GPU measurement"}))
+        "model":model,"smoke":smoke,"non_streaming_elapsed_ms":direct_ms,"checks":checks,"scope":"synthetic prompts; structural acceptance only; not semantic quality or GPU measurement"}))
 }
 fn main(){
     match run(){Ok(report)=>println!("{}",serde_json::to_string_pretty(&report).expect("serialize receipt")),
